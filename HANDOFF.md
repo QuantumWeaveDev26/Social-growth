@@ -100,8 +100,8 @@ Sales tool for prospects the CEO meets: 14 AI image posts on their Facebook + In
   pillar `Trial`) and `find_leads`. AI posts for planId `ready` finish as `ready_draft`, so the team reviews/edits/
   schedules them in Ready-made content; the normal worker posts them. Add the owner's login + connect their Page
   (partner access) on the client page as for any managed client.
-- Leads (`src/lib/leads.ts`, table `leads`): pass 1 = live web search (OpenAI Responses + web_search when
-  OPENAI_API_KEY is set or LEADS_ENGINE=openai; otherwise Gemini on Vertex with Google Search grounding), pass 2 =
+- Leads (`src/lib/leads.ts`, table `leads`): OpenAI ONLY (owner's decision: no Google Cloud for this). Needs
+  OPENAI_API_KEY in the server env (optional LEADS_OPENAI_MODEL, default gpt-5). Pass 1 = OpenAI Responses + web_search, pass 2 =
   dedupe + source/website ping + a strict scoring call (keep >= 60). Rules = DEFAULT_LEAD_RULES (adapted from the
   team's ChatGPT hiring-signals instructions: dated buying signals, source URLs, only PUBLISHED business contacts,
   never pad) + Admin → Knowledge → "Lead finder". Leads wait as `review`; Admin approves → client sees /app/leads

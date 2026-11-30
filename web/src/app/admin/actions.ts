@@ -74,7 +74,8 @@ export async function adminCreateTrial(fd: FormData) {
   const { enqueue, setGenerationAllowed } = await import("@/lib/jobs");
   setGenerationAllowed(c.id, true); // trials run even while AI generation is paused for everyone else
   enqueue("trial_setup", { customerId: c.id }, { customerId: c.id });
-  enqueue("find_leads", { customerId: c.id }, { customerId: c.id });
+  const { leadsReady } = await import("@/lib/leads");
+  if (leadsReady()) enqueue("find_leads", { customerId: c.id }, { customerId: c.id });
   revalidatePath("/admin", "layout");
   redirect(`/admin/customers/${c.id}`);
 }

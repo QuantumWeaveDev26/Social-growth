@@ -6,7 +6,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { fmtDateTime } from "@/lib/format";
 import { READY_PLAN } from "@/lib/ready";
 import { trialOf, trialEnd, trialDaysLeft } from "@/lib/trial";
-import { lastRun, leadsEngine } from "@/lib/leads";
+import { lastRun, leadsReady } from "@/lib/leads";
 import { adminLeadDecision, adminFindLeads, adminTrialConverted } from "./trial";
 
 const LEAD_STATUS: Record<string, string> = { review: "bg-amber-wash text-amber-deep", approved: "bg-mint-wash text-mint-deep", rejected: "bg-paper text-ink-3 ring-1 ring-line", contacted: "bg-ink text-white" };
@@ -55,7 +55,7 @@ export function TrialPanel({ customerId }: { customerId: string }) {
         <div>
           <h3 className="font-bold">Leads</h3>
           <p className="mt-1 text-sm text-ink-2">
-            Approve a lead to show it on the client’s Leads page (they get an email). Search engine: {leadsEngine() === "openai" ? "OpenAI web search" : "Google Search via Gemini"}. Rules: <Link href="/admin/knowledge" className="underline">Admin → Knowledge → Lead finder</Link>.
+            Approve a lead to show it on the client’s Leads page (they get an email). Search engine: OpenAI web search{leadsReady() ? "" : " (not set up: add OPENAI_API_KEY on the server)"}. Rules: <Link href="/admin/knowledge" className="underline">Admin → Knowledge → Lead finder</Link>.
           </p>
           {run && <p className="tnum mt-1 text-xs text-ink-3">Last search {fmtDateTime(new Date(run.at))}: {run.found} found, {run.kept} kept after checking · ${run.costUsd.toFixed(2)}{run.note ? ` · ${run.note}` : ""}</p>}
         </div>
