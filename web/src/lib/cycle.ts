@@ -33,6 +33,7 @@ export async function runDaily(log: (m: string) => void = console.log) {
     ["billing", 6, billing],
     ["plan_next_month", 7, planNextMonths],
     ["approvals_digest", 10, approvalsDigest],
+    ["trials", 9, async () => (await import("./trial")).trialDaily()],
   ];
   for (const [name, at, fn] of tasks) {
     if (hour < at || ranToday(name)) continue;

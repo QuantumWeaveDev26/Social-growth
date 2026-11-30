@@ -92,6 +92,23 @@ through partner access in Meta Business Suite. No Facebook Login and no App Revi
   worker publishes them to Facebook + Instagram at their time, and image posts also go on Meta's own scheduler.
   Images are converted to JPEG on upload (Instagram's API only accepts JPEG).
 
+## 14-day free trial + lead finder (30 Nov)
+Sales tool for prospects the CEO meets: 14 AI image posts on their Facebook + Instagram, plus their first 3-4 qualified leads.
+- Admin → Clients → "Start a 14-day free trial" (business, what they sell, ideal customer, leads B2B/B2C/auto, city/area,
+  first post day, posting time). Creates a managed client with `details.trial`, allows AI for it while generation is
+  paused, and queues jobs `trial_setup` (brand profile → 14 post ideas → one AI post a day, planId `ready`,
+  pillar `Trial`) and `find_leads`. AI posts for planId `ready` finish as `ready_draft`, so the team reviews/edits/
+  schedules them in Ready-made content; the normal worker posts them. Add the owner's login + connect their Page
+  (partner access) on the client page as for any managed client.
+- Leads (`src/lib/leads.ts`, table `leads`): pass 1 = live web search (OpenAI Responses + web_search when
+  OPENAI_API_KEY is set or LEADS_ENGINE=openai; otherwise Gemini on Vertex with Google Search grounding), pass 2 =
+  dedupe + source/website ping + a strict scoring call (keep >= 60). Rules = DEFAULT_LEAD_RULES (adapted from the
+  team's ChatGPT hiring-signals instructions: dated buying signals, source URLs, only PUBLISHED business contacts,
+  never pad) + Admin → Knowledge → "Lead finder". Leads wait as `review`; Admin approves → client sees /app/leads
+  (and gets an email). Nothing is ever sent to a lead by the system.
+- Daily (09:00 IST, `trialDaily`): reminds admins 2 days before the end; at the end, future scheduled posts go back to
+  drafts, the client gets a "trial ended" email + banner, admins get a follow-up notice. "Mark as converted" stops it.
+
 ## Main website (on hold)
 
 The marketing page brandmintai.io/meta-growth (owner's other Hostinger account) still takes one-time payments and redirects to WhatsApp. It is deliberately NOT connected to the app yet. When it is, follow `docs/landing-page-integration.md`.

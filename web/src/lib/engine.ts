@@ -291,6 +291,12 @@ export async function redoPostImage(itemId: string) {
 
 export async function generateItem(itemId: string, step: StepFn = () => {}) {
   await makeItem(itemId, step);
+  const it = db.select({ planId: schema.contentItems.planId, status: schema.contentItems.status }).from(schema.contentItems).where(eq(schema.contentItems.id, itemId)).get();
+  if (it?.planId === "ready" && it.status === "awaiting_approval") {
+    // trial / managed AI posts: the team reviews them first in Admin → Ready-made content
+    db.update(schema.contentItems).set({ status: "ready_draft", updatedAt: new Date() }).where(eq(schema.contentItems.id, itemId)).run();
+    return;
+  }
   afterItemMade(itemId);
 }
 

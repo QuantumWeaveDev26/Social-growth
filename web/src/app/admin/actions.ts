@@ -50,3 +50,31 @@ export async function adminCreateClient(fd: FormData) {
   revalidatePath("/admin", "layout");
   redirect(`/admin/customers/${c.id}`);
 }
+
+/** Starts a 14-day free trial: a managed client + 14 AI image posts (drafts for the team) + first qualified leads. */
+export async function adminCreateTrial(fd: FormData) {
+  await requireAdmin();
+  const s = (k: string, n = 600) => String(fd.get(k) || "").trim().slice(0, n);
+  const name = s("name", 120);
+  if (!name) return;
+  const { istParts } = await import("@/lib/ready");
+  const tomorrow = istParts(new Date(Date.now() + 86400e3)).day;
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(s("start")) ? s("start") : tomorrow;
+  const time = /^\d{2}:\d{2}$/.test(s("time")) ? s("time") : "10:30";
+  const audience = ["b2b", "b2c"].includes(s("audience")) ? s("audience") : "auto";
+  const details = {
+    industry: s("industry", 120), offer: s("offer", 1500), city: s("city", 200), audience: s("ideal", 800),
+    whatsapp: s("whatsapp", 40), phone: s("phone", 40),
+    trial: { start, time, posts: 14, lead_target: Math.min(8, Math.max(1, Number(s("leads") || 4))), audience, areas: s("areas", 300) || s("city", 200), ideal_customer: s("ideal", 800), status: "setting_up" },
+  };
+  const c = db.insert(schema.customers).values({
+    businessName: name, status: "active", onboardStep: 99, details: JSON.stringify(details),
+    websiteUrl: s("website", 300) || null, postingTimes: JSON.stringify([time]),
+  }).returning().get();
+  const { enqueue, setGenerationAllowed } = await import("@/lib/jobs");
+  setGenerationAllowed(c.id, true); // trials run even while AI generation is paused for everyone else
+  enqueue("trial_setup", { customerId: c.id }, { customerId: c.id });
+  enqueue("find_leads", { customerId: c.id }, { customerId: c.id });
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/customers/${c.id}`);
+}

@@ -227,3 +227,26 @@ export const kv = sqliteTable("kv", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+/** Leads found for a client (trial "first leads" and later the lead-finder service). */
+export const leads = sqliteTable("leads", {
+  id: id(),
+  customerId: text("customer_id").notNull(),
+  kind: text("kind").notNull().default("business"), // business | person_post (a public post from someone asking for this service)
+  name: text("name").notNull(),
+  category: text("category"),
+  location: text("location"),
+  website: text("website"),
+  phone: text("phone"),
+  email: text("email"),
+  contactName: text("contact_name"),
+  sourceUrl: text("source_url"), // where the signal was found (listing, post, news, tender)
+  signal: text("signal"), // what shows they may need the client's offer now
+  whyFit: text("why_fit"),
+  firstMessage: text("first_message"), // suggested opener, for the client to edit and send
+  score: integer("score").notNull().default(0), // 0-100 from the checking pass
+  status: text("status").notNull().default("review"), // review (admin) | approved (client sees it) | rejected | contacted
+  engine: text("engine"),
+  runId: text("run_id"),
+  createdAt: now("created_at"),
+});

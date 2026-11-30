@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { planContents } from "@/lib/plans";
-import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound } from "lucide-react";
+import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target } from "lucide-react";
 import { unreadCount } from "@/lib/notify";
 import { daysLeft } from "@/lib/billing";
 import { ActivityPill } from "@/components/ActivityPanel";
@@ -10,6 +10,8 @@ import { Wordmark } from "@/components/ui";
 import { NavLink } from "@/components/NavLink";
 import { MobileNav } from "@/components/MobileNav";
 import { signOut } from "../(auth)/actions";
+import { and } from "drizzle-orm";
+import { trialOf, trialDaysLeft } from "@/lib/trial";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +23,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const left = daysLeft(sub?.periodEnd);
   const conn = db.select().from(schema.metaConnections).where(eq(schema.metaConnections.customerId, customer.id)).get();
   const managed = !sub && customer.status === "active"; // agency-managed client: we schedule their ready-made content
+  const trial = trialOf(customer);
+  const leadCount = db.select({ id: schema.leads.id }).from(schema.leads).where(and(eq(schema.leads.customerId, customer.id), eq(schema.leads.status, "approved"))).all().length;
   const menu = (
     <>
       <div className="rounded-[12px] bg-rail-2 px-4 py-3.5">
         <p className="truncate font-semibold text-white">{customer.businessName}</p>
-        <p className="tnum mt-0.5 text-[0.8rem]">{plan ? `${plan.name} · ${planContents(plan)}` : managed ? "Managed by BrandMint" : "No plan"}</p>
+        <p className="tnum mt-0.5 text-[0.8rem]">{plan ? `${plan.name} · ${planContents(plan)}` : trial ? (trial.status === "ended" ? "Free trial ended" : trial.status === "converted" ? "Managed by BrandMint" : `Free trial · ${trialDaysLeft(trial)} days left`) : managed ? "Managed by BrandMint" : "No plan"}</p>
       </div>
       <nav className="mt-6 space-y-1" aria-label="Studio">
         {!managed && <NavLink href="/app" exact icon={<LayoutGrid className="size-[18px]" aria-hidden />}>Proof sheet</NavLink>}
         <NavLink href="/app/schedule" icon={<CalendarClock className="size-[18px]" aria-hidden />}>Schedule</NavLink>
+        {(trial || leadCount > 0) && <NavLink href="/app/leads" icon={<Target className="size-[18px]" aria-hidden />}>Leads</NavLink>}
         <NavLink href="/app/activity" icon={<Activity className="size-[18px]" aria-hidden />}>Activity</NavLink>
         <NavLink href="/app/notifications" icon={<Bell className="size-[18px]" aria-hidden />} badge={unread}>Notifications</NavLink>
         <NavLink href="/app/brand" icon={<Fingerprint className="size-[18px]" aria-hidden />}>Brand profile</NavLink>
@@ -62,6 +67,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-amber-wash px-4 py-3 sm:px-8 lg:px-12 text-sm text-amber-deep">
             <span><span className="font-semibold">Your plan has ended.</span> New content is paused; approved posts still go out.</span>
             <a href="/app/billing" className="btn btn-primary py-1.5">Renew</a>
+          </div>
+        )}
+        {trial?.status === "ended" && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-amber-wash px-4 py-3 sm:px-8 lg:px-12 text-sm text-amber-deep">
+            <span><span className="font-semibold">Your free trial has ended.</span> Your posts and leads stay here. Want daily posts and more leads? Talk to us and we’ll set up your plan.</span>
+            <a href="mailto:connect@brandmintai.io?subject=Continue%20after%20my%20BrandMint%20trial" className="btn btn-primary py-1.5">Continue with BrandMint</a>
           </div>
         )}
         {conn?.status === "needs_reconnect" && (

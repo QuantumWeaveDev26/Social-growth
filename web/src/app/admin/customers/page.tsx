@@ -5,7 +5,7 @@ import { fmtDateTime, fmtDay, inr } from "@/lib/format";
 import { clientRows, type ClientRow } from "@/lib/adminData";
 import { AdminShell } from "../AdminShell";
 import { IssueChips, MonthBar, MONTH_LEGEND } from "../ui";
-import { setCustomerStatus, adminCreateClient } from "../actions";
+import { setCustomerStatus, adminCreateClient, adminCreateTrial } from "../actions";
 
 export const metadata = { title: "Clients" };
 export const dynamic = "force-dynamic";
@@ -101,6 +101,29 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         <input name="name" required placeholder="Business name" className="field ml-auto w-full py-2 sm:w-64" aria-label="Business name" />
         <button className="btn btn-ghost py-2">Add client</button>
       </form>
+
+      <details className="mt-3 rounded-[12px] bg-sheet ring-1 ring-line">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Start a 14-day free trial <span className="font-normal text-ink-2">(14 AI image posts for their Facebook + Instagram, and their first qualified leads)</span></summary>
+        <form action={adminCreateTrial} className="grid grid-cols-1 gap-3 border-t border-line p-4 md:grid-cols-2">
+          <div><label className="label" htmlFor="t-name">Business name</label><input id="t-name" name="name" required className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-ind">Industry</label><input id="t-ind" name="industry" placeholder="e.g. Interior design, Coaching institute" className="field w-full" /></div>
+          <div className="md:col-span-2"><label className="label" htmlFor="t-offer">What they sell (services, products, prices if known)</label><textarea id="t-offer" name="offer" required rows={3} className="field w-full" /></div>
+          <div className="md:col-span-2"><label className="label" htmlFor="t-ideal">Their ideal customer (who they want leads for)</label><textarea id="t-ideal" name="ideal" required rows={2} placeholder="e.g. Companies in Bengaluru with 20–200 staff setting up new offices" className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-aud">Leads should be</label>
+            <select id="t-aud" name="audience" className="field w-full"><option value="auto">Decide from the business</option><option value="b2b">Businesses (B2B)</option><option value="b2c">People asking publicly (B2C)</option></select></div>
+          <div><label className="label" htmlFor="t-leads">How many leads</label><input id="t-leads" name="leads" type="number" min={1} max={8} defaultValue={4} className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-city">Their city</label><input id="t-city" name="city" placeholder="e.g. Bengaluru" className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-areas">Lead area (if wider)</label><input id="t-areas" name="areas" placeholder="e.g. Bengaluru and Mysuru" className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-web">Website or Instagram</label><input id="t-web" name="website" className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-wa">WhatsApp for their posts’ call to action</label><input id="t-wa" name="whatsapp" className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-start">First post day</label><input id="t-start" name="start" type="date" className="field w-full" /></div>
+          <div><label className="label" htmlFor="t-time">Posting time (IST)</label><input id="t-time" name="time" type="time" defaultValue="10:30" className="field w-full" /></div>
+          <div className="md:col-span-2 flex flex-wrap items-center gap-3">
+            <button className="btn btn-primary">Start trial</button>
+            <span className="text-sm text-ink-2">Starts making their posts and finding leads now (about ₹200–300 of AI in total). Everything waits for your review; nothing posts or reaches the client until you approve it.</span>
+          </div>
+        </form>
+      </details>
 
       <div className="mt-4 overflow-x-auto rounded-[12px] bg-sheet ring-1 ring-line">
         <table className="tnum w-full min-w-[1100px] text-left text-[0.88rem]">

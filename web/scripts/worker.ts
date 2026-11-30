@@ -33,6 +33,8 @@ async function handle(job: NonNullable<ReturnType<typeof claimNext>>) {
     else if (job.type === "creator_synthesis") await runCreatorSynthesis();
     else if (job.type === "ai_check") await runAiCheck();
     else if (job.type === "redo_image") await redoPostImage(p.itemId);
+    else if (job.type === "trial_setup") { const { setupTrial } = await import("../src/lib/trial"); await setupTrial(p.customerId, step); }
+    else if (job.type === "find_leads") { const { findLeads } = await import("../src/lib/leads"); await findLeads(p.customerId, { count: p.count }, step); }
     else if (job.type === "ready_remake") { const { remakeReady } = await import("../src/lib/readyRemake"); await remakeReady(p.itemId, p.opts); }
     finishJob(job.id);
     console.log(new Date().toISOString(), "done", job.type, job.id);

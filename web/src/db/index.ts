@@ -62,6 +62,12 @@ function migrate(d: Database.Database) {
   addCol("plans", "ad_budget_inr", "integer not null default 0");
   addCol("content_items", "pending_note", "text"); // change noted for the next revision round
   d.exec("create table if not exists kv (key text primary key not null, value text not null)");
+  d.exec(`create table if not exists leads (
+    id text primary key not null, customer_id text not null, kind text not null default 'business', name text not null,
+    category text, location text, website text, phone text, email text, contact_name text, source_url text, signal text,
+    why_fit text, first_message text, score integer not null default 0, status text not null default 'review',
+    engine text, run_id text, created_at integer not null default (unixepoch() * 1000))`);
+  d.exec(`create index if not exists leads_customer on leads (customer_id, status)`);
   d.exec(`create table if not exists workers (
     id text primary key not null, host text not null, concurrency integer not null,
     active integer not null default 0, started_at integer not null, beat_at integer not null)`);

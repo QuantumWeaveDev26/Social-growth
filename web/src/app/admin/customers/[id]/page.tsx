@@ -15,6 +15,7 @@ import { veoCompareResult, veoConfigured, veoFor, veoTestResult } from "@/lib/ve
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { generationPaused, generationAllowList } from "@/lib/jobs";
 import { BusinessConnect, ReadyContent } from "./ReadyContent";
+import { TrialPanel } from "./TrialPanel";
 
 export const metadata = { title: "Customer" };
 export const dynamic = "force-dynamic";
@@ -149,6 +150,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             })()}
           </section>
         </div>
+
+        <TrialPanel customerId={id} />
 
         <ReadyContent customerId={id} connected={conn?.status === "connected" && conn.mode === "live"} postingTimes={JSON.parse(c.postingTimes || '["10:00","18:30"]')} />
 

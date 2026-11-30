@@ -224,3 +224,11 @@ export async function managedRequestChange(fd: FormData) {
   revalidatePath("/app");
   redirect(`/app/items/${itemId}?asked=1`);
 }
+
+/** Client marks a lead as contacted (helps us see which leads they use). */
+export async function markLeadContacted(fd: FormData) {
+  const { customer } = await requireCustomer();
+  const id = String(fd.get("leadId"));
+  db.update(schema.leads).set({ status: "contacted" }).where(and(eq(schema.leads.id, id), eq(schema.leads.customerId, customer.id), eq(schema.leads.status, "approved"))).run();
+  revalidatePath("/app/leads");
+}
