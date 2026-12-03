@@ -31,12 +31,14 @@ x-app: &app
     META_LOGIN_CONFIG_ID: ${META_LOGIN_CONFIG_ID:-}
     META_SYSTEM_USER_TOKEN: ${META_SYSTEM_USER_TOKEN:-}
     INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
-    GOOGLE_SA_JSON_B64: ${GOOGLE_SA_JSON_B64:-}
-    VEO_MODEL: ${VEO_MODEL:-}
-    VEO_LOCATION: ${VEO_LOCATION:-}
-    VEO_RESOLUTION: ${VEO_RESOLUTION:-}
-    REEL_VIDEO_ENGINE: ${REEL_VIDEO_ENGINE:-}
-    STUDIO_KEY: ${STUDIO_KEY:-}
+    # images + videos: Google Flow through the team's Flow Automator server (no Google Cloud)
+    FLOW_API_URL: ${FLOW_API_URL:-}
+    FLOW_API_KEY: ${FLOW_API_KEY:-}
+    REEL_VIDEO: ${REEL_VIDEO:-}
+    IMAGE_ENGINE: ${IMAGE_ENGINE:-}
+    # lead finder (OpenAI web search)
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    LEADS_OPENAI_MODEL: ${LEADS_OPENAI_MODEL:-}
     INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
   volumes:
     - brandmint-data:/data

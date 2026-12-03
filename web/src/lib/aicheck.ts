@@ -1,6 +1,6 @@
 /**
  * Admin "AI check": one small writing call and one image on the live server, so the team can see that
- * Google (Gemini text + Gemini image) works before a demo. Costs about ₹10.
+ * writing (OpenAI) and images (Google Flow, OpenAI fallback) work before a demo.
  */
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -35,7 +35,7 @@ export async function runAiCheck() {
   try {
     const img = await generateImage("A warm, inviting photo of a cup of filter coffee on a wooden café table, morning light, no text.", "4:5");
     const path = saveFile(`ai-check/check-${Date.now()}.png`, img.png);
-    state.image = { ok: true, ms: Date.now() - t, detail: `$${img.costUsd.toFixed(3)} · 1080×1350`, path };
+    state.image = { ok: true, model: img.engine === "flow" ? "Google Flow" : "OpenAI (fallback)", ms: Date.now() - t, detail: `${img.engine === "flow" ? "Google Flow" : `OpenAI fallback, $${img.costUsd.toFixed(3)}`} · 1080×1350`, path };
   } catch (e) {
     state.image = { ok: false, ms: Date.now() - t, detail: String(e instanceof Error ? e.message : e).slice(0, 700) };
   }

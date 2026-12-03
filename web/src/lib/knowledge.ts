@@ -11,7 +11,7 @@ export const KB_SECTIONS = [
   { id: "hooks", label: "Hooks", hint: "Hook library and selection test. Posts and reels." },
   { id: "reels", label: "Reel frameworks", hint: "4-scene, 30-second frameworks with full examples. Reels." },
   { id: "posts", label: "Image post formats", hint: "Post formats with full examples. Posts." },
-  { id: "visuals", label: "Visuals and filmmaking", hint: "Image prompts, Veo motion, realism rules. Posts and reels." },
+  { id: "visuals", label: "Visuals and filmmaking", hint: "Image prompts, video motion, realism rules. Posts and reels." },
   { id: "captions", label: "Captions and CTAs", hint: "Caption structures, CTA library, languages. Posts and reels." },
   { id: "industries", label: "Industry playbooks", hint: "Per-industry pains, ideas, best CTA, never-say. Every step." },
   { id: "quality", label: "Quality check and compliance", hint: "Hard gates, 0–10 score, compliance. Editor step." },

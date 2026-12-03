@@ -55,7 +55,7 @@ export async function adminRetryFailed(fd: FormData) {
   back(id);
 }
 
-/** Makes one reel again from scratch (new script, scene images, Veo clips and voice). Free for the client: no revision round used. */
+/** Makes one reel again from scratch (new script, scene images, Flow clips and voice). Free for the client: no revision round used. */
 export async function adminRemakeReel(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get("customerId"));
@@ -141,16 +141,16 @@ export async function adminAllowGeneration(fd: FormData) {
   back(id);
 }
 
-/** Reels for this client use Veo moving clips instead of still images. */
+/** Reels for this client use moving clips (Google Flow) instead of still images. */
 export async function adminSetVeo(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get("customerId"));
-  const { setVeoFor } = await import("@/lib/veo");
-  setVeoFor(id, fd.get("on") === "1");
+  const { setVideoFor } = await import("@/lib/flow");
+  setVideoFor(id, fd.get("on") === "1");
   back(id);
 }
 
-/** Films one test clip (about $0.64) from this client's latest image. Runs even while AI generation is paused. */
+/** Films one test clip in Google Flow from this client's latest image. Runs even while AI generation is paused. */
 export async function adminVeoTest(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get("customerId"));
@@ -170,22 +170,3 @@ export async function adminRedoImages(fd: FormData) {
   back(id);
 }
 
-/** Films the same 8-second clip with Veo 3.1 Fast and Veo 3.1 Lite to compare quality (about ₹110 in total at 1080p). */
-export async function adminVeoCompare(fd: FormData) {
-  await requireAdmin();
-  const id = String(fd.get("customerId"));
-  const value = JSON.stringify({ status: "queued", at: Date.now() });
-  db.insert(schema.kv).values({ key: `veo_compare:${id}`, value }).onConflictDoUpdate({ target: schema.kv.key, set: { value } }).run();
-  enqueue("veo_compare", { customerId: id }, { customerId: id });
-  back(id);
-}
-
-/** Writes one post with OpenAI and with Gemini for comparison (a few cents). */
-export async function adminCompareWriters(fd: FormData) {
-  await requireAdmin();
-  const id = String(fd.get("customerId"));
-  db.insert(schema.kv).values({ key: `writer_compare:${id}`, value: JSON.stringify({ status: "queued", at: Date.now() }) })
-    .onConflictDoUpdate({ target: schema.kv.key, set: { value: JSON.stringify({ status: "queued", at: Date.now() }) } }).run();
-  enqueue("writer_compare", { customerId: id }, { customerId: id });
-  back(id);
-}

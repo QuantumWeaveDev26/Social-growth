@@ -71,8 +71,16 @@ Customer pages: `/onboarding` (plan → business → brand kit → connect Meta 
 5. Small: text-only edits keep the image; schedule calendar should open on the month of the next post (not yet built); free trial; off-site backups; replace gpt-image-1.5.
 
 ## 4 Nov additions
-- Video: Veo 3.1 Fast 1080p via Google Cloud service account (env GOOGLE_SA_JSON_B64, VEO_*), per-client switch + test clip in admin (src/lib/veo.ts). Images: Imagen 4 on the same project (IMAGE_ENGINE=openai to revert). Voice: ElevenLabs eleven_v4 (unchanged).
-- Writing: TEXT_ENGINE=gemini switches to Gemini (GEMINI_TEXT_MODEL, default gemini-2.5-flash) with automatic OpenAI fallback; currently OFF until the admin "Compare writers" test is judged.
+- NO Google Cloud (owner's decision, 3 Dec 2026): veo.ts, the Gemini text/image paths and /api/studio were deleted.
+- Images + videos: Google Flow via the team's Flow Automator server (repo QuantumWeaveDev26/flow-automator,
+  https://flow.agentarjun.tech). src/lib/flow.ts calls its /mcp endpoint (flow_generate + flow_job) with FLOW_API_URL +
+  FLOW_API_KEY (a member key from its Admin). Reference images (current creative, logo, product, first frame) are
+  attached. Flow runs one job at a time. If Flow fails or isn't configured, post images fall back to OpenAI
+  (gpt-image via the n8n gateway); IMAGE_ENGINE=openai forces OpenAI. Reels: moving clips per client (admin switch,
+  kv veo_for:<id>) or for everyone with REEL_VIDEO=on.
+- Writing (plans, captions, profiles, lead checks, vision captions): OpenAI through the n8n gateway (AI_TEXT_MODEL).
+- Remakes: edit/new image and new video only (the Gemini-based video edit / cut / remove tools were removed).
+- Voice: ElevenLabs eleven_v4 (unchanged).
 - Knowledge bank: Admin → Knowledge (stored in kv `kb:*`, never in git); fed into every writing step by src/lib/knowledge.ts. Source file kept privately by the owner.
 - Sign-up: industry (required), contact routes (≥1), content style, 10 languages. /app/business: products+prices, hours, links, show more/never show, up to 15 photos, completeness bar. Remake notes saved to details.feedback_notes and applied to all future content. Photos are stored and listed to the writer; using them as image/Veo reference frames is the next build.
 

@@ -88,7 +88,7 @@ export default async function AdminOverview() {
               </div>
               <form action={runAiCheckAction}><SubmitButton className="btn btn-primary" pending="Starting" disabled={busy}>{c ? "Run again" : "Run AI check"}</SubmitButton></form>
             </div>
-            {c && <div className="mt-3 divide-y divide-line"><Row label="Writing (Gemini)" st={c.text} /><Row label="Image (Gemini image)" st={c.image} /></div>}
+            {c && <div className="mt-3 divide-y divide-line"><Row label="Writing (OpenAI)" st={c.text} /><Row label="Image (Google Flow, OpenAI fallback)" st={c.image} /></div>}
           </section>
         );
       })()}

@@ -5,11 +5,11 @@
 import os from "node:os";
 import crypto from "node:crypto";
 import { claimNext, finishJob, stepper, generationPaused, setGenerationPaused } from "../src/lib/jobs";
-import { compareWriters, buildBrandProfile, planMonth, generateItem, redoPostImage, publishDue, syncConnections, syncFacebookSchedule } from "../src/lib/engine";
+import { buildBrandProfile, planMonth, generateItem, redoPostImage, publishDue, syncConnections, syncFacebookSchedule } from "../src/lib/engine";
 import { db, schema } from "../src/db";
 import { deliverNotification } from "../src/lib/notify";
 import { runDaily } from "../src/lib/cycle";
-import { runVeoTest, runVeoCompare } from "../src/lib/veo";
+import { runVideoTest } from "../src/lib/flow";
 import { runCreatorStudy, runCreatorSynthesis } from "../src/lib/creators";
 import { runAiCheck } from "../src/lib/aicheck";
 import { eq } from "drizzle-orm";
@@ -26,9 +26,7 @@ async function handle(job: NonNullable<ReturnType<typeof claimNext>>) {
     else if (job.type === "generate_item") await generateItem(p.itemId, step);
     else if (job.type === "publish_due") await publishDue();
     else if (job.type === "send_email") await deliverNotification(p.notificationId, p.cta);
-    else if (job.type === "veo_test") await runVeoTest(p.customerId);
-    else if (job.type === "veo_compare") await runVeoCompare(p.customerId);
-    else if (job.type === "writer_compare") await compareWriters(p.customerId);
+    else if (job.type === "veo_test") await runVideoTest(p.customerId);
     else if (job.type === "creator_study") await runCreatorStudy(p.creatorId);
     else if (job.type === "creator_synthesis") await runCreatorSynthesis();
     else if (job.type === "ai_check") await runAiCheck();

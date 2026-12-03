@@ -10,8 +10,8 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { daysLeft } from "@/lib/billing";
 import { currentMonth, nextMonth, fmtDateTime, inr, monthLabel } from "@/lib/format";
 import { mediaUrl } from "@/lib/storage";
-import { adminChangePlan, adminExtend, adminSetStatus, adminRetryFailed, adminReleaseHeld, adminPlanMonth, adminRebuildProfile, adminAttachOwner, adminSendLoginLink, adminAllowGeneration, adminSetVeo, adminVeoTest, adminVeoCompare, adminCompareWriters, adminRedoImages, adminRemakeReel } from "./actions";
-import { veoCompareResult, veoConfigured, veoFor, veoTestResult } from "@/lib/veo";
+import { adminChangePlan, adminExtend, adminSetStatus, adminRetryFailed, adminReleaseHeld, adminPlanMonth, adminRebuildProfile, adminAttachOwner, adminSendLoginLink, adminAllowGeneration, adminSetVeo, adminVeoTest, adminRedoImages, adminRemakeReel } from "./actions";
+import { flowConfigured, videoFor, videoTestResult } from "@/lib/flow";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { generationPaused, generationAllowList } from "@/lib/jobs";
 import { BusinessConnect, ReadyContent } from "./ReadyContent";
@@ -128,20 +128,20 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             </form>
             <form action={adminRetryFailed} className="mt-2"><Hidden /><SubmitButton className="btn btn-ghost w-full" pending="Retrying" disabled={!failed.length}>Retry {failed.length} failed item{failed.length === 1 ? "" : "s"}</SubmitButton></form>
             <form action={adminReleaseHeld} className="mt-2"><Hidden /><SubmitButton className="btn btn-ghost w-full" pending="Releasing" disabled={!held}>Release {held} on-hold item{held === 1 ? "" : "s"}</SubmitButton></form>
-            {veoConfigured() && (() => {
-              const on = veoFor(id); const t = veoTestResult(id); const busy = t && ["queued", "running"].includes(t.status);
+            {flowConfigured() && (() => {
+              const on = videoFor(id); const t = videoTestResult(id); const busy = t && ["queued", "running"].includes(t.status);
               return (
                 <div className="mt-4 border-t border-line pt-4">
-                  <p className="text-sm font-semibold">Veo video (Google Cloud)</p>
+                  <p className="text-sm font-semibold">Moving clips (Google Flow)</p>
                   <form action={adminSetVeo} className="mt-2"><Hidden /><input type="hidden" name="on" value={on ? "0" : "1"} />
-                    <SubmitButton className="btn btn-ghost w-full" pending="Saving">{on ? "Reels use Veo: on (switch off)" : "Use Veo moving clips for reels"}</SubmitButton>
+                    <SubmitButton className="btn btn-ghost w-full" pending="Saving">{on ? "Reels use moving clips: on (switch off)" : "Use moving clips for reels"}</SubmitButton>
                   </form>
                   <form action={adminVeoTest} className="mt-2"><Hidden /><SubmitButton className="btn btn-ghost w-full" pending="Queued" disabled={!!busy}>Film one test clip</SubmitButton></form>
                   {t && (
                     <div className="mt-2 text-sm text-ink-2">
                       <AutoRefresh active={!!busy} />
                       {busy ? `Filming… ${t.waited ? `${t.waited}s` : "starting"}` : t.status === "done" && t.path ? (
-                        <><video src={mediaUrl(t.path)!} controls className="mt-1 w-full rounded-[10px]" /><span className="tnum">{t.model} · ${t.costUsd?.toFixed(2)}</span></>
+                        <><video src={mediaUrl(t.path)!} controls className="mt-1 w-full rounded-[10px]" /><span className="tnum">{t.model}{t.warnings?.length ? ` · ${t.warnings.join(" ")}` : ""}</span></>
                       ) : <span className="text-red">Test failed: {t.error}</span>}
                     </div>
                   )}
@@ -182,7 +182,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <section className="mt-6 rounded-[14px] bg-sheet p-5 ring-1 ring-line">
               <AutoRefresh active={making} ms={8000} />
               <h2 className="font-bold">Reels</h2>
-              <p className="mt-1 text-sm text-ink-3">Remake films a reel again from scratch: new script, scene images, moving clips and voice (about ₹300–350 each with Veo). The client’s revision rounds are not used.</p>
+              <p className="mt-1 text-sm text-ink-3">Remake films a reel again from scratch: new script, scene images, moving clips and voice (scene images and moving clips are made in Google Flow). The client’s revision rounds are not used.</p>
               <ul className="mt-3 divide-y divide-line">
                 {reels.map((r) => {
                   const b = JSON.parse(r.brief || "{}");
@@ -200,66 +200,6 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   );
                 })}
               </ul>
-            </section>
-          );
-        })()}
-
-        {veoConfigured() && (() => {
-          const c = veoCompareResult(id);
-          const busy = !!c && ["queued", "running"].includes(c.status);
-          const Side = ({ label, r }: { label: string; r?: { model: string; path?: string; costUsd?: number; seconds?: number; error?: string } }) => (
-            <div className="rounded-[12px] bg-white p-3 ring-1 ring-line">
-              <p className="font-semibold">{label}</p>
-              {!r ? <p className="mt-2 text-sm text-ink-3">{busy ? "Filming…" : "Not filmed yet"}</p>
-                : r.error ? <p className="mt-2 text-sm text-red">Failed: {r.error}</p>
-                : <>
-                    <video src={mediaUrl(r.path!)!} controls playsInline className="mx-auto mt-2 aspect-[9/16] max-h-[520px] w-full rounded-[10px] bg-black object-contain" />
-                    <p className="tnum mt-2 text-sm text-ink-2">{r.model} · ${r.costUsd?.toFixed(2)} (₹{Math.round((r.costUsd || 0) * 94.53)}) · took {r.seconds}s</p>
-                  </>}
-            </div>
-          );
-          return (
-            <section className="mt-10 rounded-[14px] bg-sheet p-5 ring-1 ring-line">
-              <AutoRefresh active={busy} ms={6000} />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-bold">Veo Fast vs Veo Lite</h2>
-                  <p className="mt-1 text-sm text-ink-2">Same image, same motion directions, 8 seconds{c?.resolution ? ` at ${c.resolution}` : ""}. Compare quality before choosing the reel model.</p>
-                </div>
-                <form action={adminVeoCompare}><Hidden /><SubmitButton className="btn btn-primary" pending="Queued" disabled={busy}>{c ? "Film again" : "Film both"}</SubmitButton></form>
-              </div>
-              {c?.status === "failed" && <p className="mt-3 text-sm text-red">{c.error}</p>}
-              {c && c.status !== "failed" && (
-                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <Side label="Veo 3.1 Fast" r={c.fast} />
-                  <Side label="Veo 3.1 Lite" r={c.lite} />
-                </div>
-              )}
-            </section>
-          );
-        })()}
-
-        {(() => {
-          const raw = db.select().from(schema.kv).where(eq(schema.kv.key, `writer_compare:${id}`)).get()?.value;
-          const w = raw ? JSON.parse(raw) : null;
-          const busy = w && ["queued", "running"].includes(w.status);
-          const Col = ({ name, r }: { name: string; r?: Record<string, unknown> }) => (
-            <div className="rounded-[12px] bg-white p-4 ring-1 ring-line">
-              <p className="text-sm font-semibold">{name} {r?.model ? <span className="font-normal text-ink-3">· {String(r.model)} · {String(r.seconds)}s · ${Number(r.costUsd || 0).toFixed(3)}</span> : null}</p>
-              {r?.error ? <p className="mt-2 text-sm text-red">{String(r.error)}</p> : r ? (
-                <div className="mt-2 space-y-2 whitespace-pre-wrap text-sm"><p className="font-bold">{String(r.on_image_text || "")}</p><p>{String(r.instagram_caption || "")}</p><p className="text-ink-2">{String(r.facebook_post || "")}</p></div>
-              ) : null}
-            </div>
-          );
-          return (
-            <section className="mt-8 rounded-[14px] bg-sheet p-5 ring-1 ring-line">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div><h2 className="font-bold">Writer comparison</h2><p className="text-sm text-ink-2">Same brief, OpenAI vs Gemini. {w?.brief ? `Brief: ${w.brief}` : ""}</p></div>
-                <form action={adminCompareWriters}><Hidden /><SubmitButton className="btn btn-ghost" pending="Queued" disabled={!!busy}>{busy ? "Writing…" : "Compare writers (~$0.05)"}</SubmitButton></form>
-              </div>
-              <AutoRefresh active={!!busy} />
-              {w?.status === "failed" && <p className="mt-3 text-sm text-red">{w.error}</p>}
-              {w?.status === "done" && <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2"><Col name="OpenAI" r={w.openai} /><Col name="Gemini" r={w.gemini} /></div>}
             </section>
           );
         })()}

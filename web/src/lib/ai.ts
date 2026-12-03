@@ -34,33 +34,20 @@ const parseJson = <T,>(raw: string): T => {
   }
 };
 
-/**
- * Chat that must return a JSON object. Google Gemini (billed to the Google Cloud credit) whenever Google is
- * configured. There is NO OpenAI fallback: a failed call is retried on Gemini (network blips, rate limits,
- * an unfinished or unparseable reply). OpenAI is used only if TEXT_ENGINE=openai is set on purpose.
- */
-export async function chatJson<T = Record<string, unknown>>(system: string, user: string, opts: { model?: string; engine?: "gemini" | "openai" } = {}): Promise<{ data: T; costUsd: number; engine: string }> {
-  const { veoConfigured } = await import("./veo");
-  const engine = opts.engine || (process.env.TEXT_ENGINE === "openai" || !veoConfigured() ? "openai" : "gemini");
-  if (engine === "openai") return { ...(await openaiJson<T>(system, user, opts)), engine: opts.model || process.env.AI_TEXT_MODEL || "gpt-5-mini" };
-  const { geminiJson, GEMINI_TEXT_MODEL } = await import("./veo");
+/** Chat that must return a JSON object. OpenAI through the n8n gateway (BrandMint no longer uses Google Cloud). */
+export async function chatJson<T = Record<string, unknown>>(system: string, user: string, opts: { model?: string; engine?: "openai" } = {}): Promise<{ data: T; costUsd: number; engine: string }> {
   let last: unknown;
-  let cost = 0;
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    try {
-      const g = await geminiJson(system, user);
-      cost += g.costUsd;
-      return { data: parseJson<T>(g.text), costUsd: cost, engine: GEMINI_TEXT_MODEL };
-    } catch (e) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { return { ...(await openaiJson<T>(system, user, opts)), engine: opts.model || process.env.AI_TEXT_MODEL || "gpt-5-mini" }; }
+    catch (e) {
       last = e;
       const msg = e instanceof Error ? e.message : String(e);
-      // a wrong key, missing permission or bad request won't fix itself by waiting
-      if (/\b(400|401|403|404)\b|PERMISSION_DENIED|UNAUTHENTICATED|isn't configured/i.test(msg) && !/429|RESOURCE_EXHAUSTED/i.test(msg)) break;
-      console.error(`gemini attempt ${attempt} failed:`, msg.slice(0, 300));
-      if (attempt < 4) await new Promise((r) => setTimeout(r, 4000 * attempt * attempt));
+      if (/\b(400|401|403|404)\b/.test(msg)) break;
+      console.error(`openai attempt ${attempt} failed:`, msg.slice(0, 300));
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 4000 * attempt * attempt));
     }
   }
-  throw new Error(`Gemini writing failed: ${last instanceof Error ? last.message : String(last)}`.slice(0, 600));
+  throw new Error(`Writing failed: ${last instanceof Error ? last.message : String(last)}`.slice(0, 600));
 }
 
 async function openaiJson<T>(system: string, user: string, opts: { model?: string } = {}): Promise<{ data: T; costUsd: number }> {
@@ -86,21 +73,9 @@ async function openaiJson<T>(system: string, user: string, opts: { model?: strin
 }
 
 /**
- * JSON answer from a model that can SEE images (JPEG buffers). Gemini when Google is configured, otherwise
- * OpenAI through the gateway (image_url data URLs). Used to write captions for ready-made posts and reels.
+ * JSON answer from a model that can SEE images (JPEG buffers): OpenAI through the gateway (image_url data URLs). Used to write captions for ready-made posts and reels.
  */
 export async function visionJson<T = Record<string, unknown>>(system: string, user: string, images: Buffer[]): Promise<{ data: T; costUsd: number; engine: string }> {
-  const { veoConfigured, geminiJsonParts, GEMINI_TEXT_MODEL } = await import("./veo");
-  if (veoConfigured() && process.env.TEXT_ENGINE !== "openai") {
-    let last: unknown;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const g = await geminiJsonParts(system, [{ text: user }, ...images.map((b) => ({ inlineData: { mimeType: "image/jpeg", data: b.toString("base64") } }))]);
-        return { data: parseJson<T>(g.text), costUsd: g.costUsd, engine: GEMINI_TEXT_MODEL };
-      } catch (e) { last = e; await new Promise((r) => setTimeout(r, 4000 * attempt)); }
-    }
-    throw new Error(`Gemini captions failed: ${last instanceof Error ? last.message : String(last)}`.slice(0, 500));
-  }
   const model = process.env.AI_TEXT_MODEL || "gpt-5-mini";
   const request: Record<string, unknown> = {
     model, response_format: { type: "json_object" },
@@ -119,51 +94,34 @@ export async function visionJson<T = Record<string, unknown>>(system: string, us
 export type ImageSize = "1024x1024" | "1024x1536" | "1536x1024" | "4:5";
 
 /**
- * One image. "4:5" is the ad/feed format (1080×1350): neither model offers 4:5 directly, so we make a
- * taller image (Imagen 3:4 at 2K, or OpenAI 1024×1536) and crop it to exactly 1080×1350.
+ * One image. Google Flow first (team's Flow credits, via the Flow Automator server), OpenAI image through the
+ * gateway as the automatic fallback (if Flow is down, blocked or not configured). "4:5" is the feed format
+ * (1080×1350): always cropped to exactly that size. refs: logo/product/person photos Flow should follow.
  */
-export async function generateImage(prompt: string, size: ImageSize = "1024x1024"): Promise<{ png: Buffer; costUsd: number }> {
-  const raw = await rawImage(prompt, size);
+export async function generateImage(prompt: string, size: ImageSize = "1024x1024", o: { refs?: Buffer[]; refNote?: string } = {}): Promise<{ png: Buffer; costUsd: number; engine?: string }> {
+  const raw = await rawImage(prompt, size, o);
   if (size !== "4:5") return raw;
   const sharp = (await import("sharp")).default;
   const png = await sharp(raw.png).resize(1080, 1350, { fit: "cover", position: "centre" }).png().toBuffer();
-  return { png, costUsd: raw.costUsd };
+  return { ...raw, png };
 }
 
-async function rawImage(prompt: string, size: ImageSize): Promise<{ png: Buffer; costUsd: number }> {
-  // Google only (billed to the Google Cloud credit), never falling back to OpenAI. Gemini 3.1 Flash Image first;
-  // when Google says "429 Resource exhausted" we wait and try again, then use gemini-2.5-flash-image, which has
-  // its own capacity. (Imagen 4 was switched off by Google, so it is no longer tried.)
-  // OpenAI only if IMAGE_ENGINE=openai is set on purpose.
-  const { veoConfigured, geminiImage, GEMINI_IMAGE_BACKUP_MODEL } = await import("./veo");
-  if (process.env.IMAGE_ENGINE !== "openai" && veoConfigured()) {
+async function rawImage(prompt: string, size: ImageSize, o: { refs?: Buffer[]; refNote?: string }): Promise<{ png: Buffer; costUsd: number; engine: string }> {
+  const { flowConfigured, flowImage } = await import("./flow");
+  if (process.env.IMAGE_ENGINE !== "openai" && flowConfigured()) {
     const aspect = size === "4:5" ? "4:5" : size === "1024x1536" ? "9:16" : size === "1536x1024" ? "16:9" : "1:1";
-    const safer = `${prompt}\n\nKeep it a clean, brand-safe commercial photo: focus on the product, place and atmosphere; any people are adults shown naturally and modestly; no logos of other brands, no text other than the requested headline.`;
-    const busy = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|Resource (has been )?exhausted/i.test(m);
-    const tries: Array<[string, () => Promise<{ png: Buffer; costUsd: number }>]> = [
-      ["gemini image", () => geminiImage(prompt, aspect)],
-      ["gemini image (2nd try)", () => geminiImage(safer, aspect)],
-      ["gemini image backup model", () => geminiImage(safer, aspect, GEMINI_IMAGE_BACKUP_MODEL)],
-      ["gemini image (last try)", () => geminiImage(safer, aspect)],
-    ];
-    const errors: string[] = [];
-    for (let i = 0; i < tries.length; i++) {
-      const [label, run] = tries[i];
-      try { return await run(); } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        errors.push(`${label}: ${msg.slice(0, 160)}`);
-        console.error(`${label} failed:`, msg.slice(0, 300));
-        // Google's rate limit clears with time: back off properly (with a little jitter) instead of hammering it
-        if (i < tries.length - 1) await new Promise((r) => setTimeout(r, (busy(msg) ? [20, 45, 90][i] ?? 90 : 3) * 1000 + Math.random() * 3000));
-      }
+    try {
+      const r = await flowImage(prompt, aspect, o.refs || [], o.refNote || "");
+      return { png: r.png, costUsd: 0, engine: "flow" };
+    } catch (e) {
+      console.error("Flow image failed, using OpenAI:", e instanceof Error ? e.message : e);
     }
-    throw new Error(`Google image generation failed. ${errors.join(" | ")}`.slice(0, 700));
   }
   const oaSize = size === "4:5" ? "1024x1536" : size;
   const r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model: process.env.AI_IMAGE_MODEL || "gpt-image-1.5", quality: "high" });
   if (!r.b64) throw new Error("Image generation failed: " + JSON.stringify(r.error).slice(0, 300));
   // gpt-image-1.5 high quality list prices: $0.133 square, $0.200 tall/wide
-  return { png: Buffer.from(r.b64, "base64"), costUsd: oaSize === "1024x1024" ? 0.133 : 0.2 };
+  return { png: Buffer.from(r.b64, "base64"), costUsd: oaSize === "1024x1024" ? 0.133 : 0.2, engine: "openai" };
 }
 
 export type Alignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };

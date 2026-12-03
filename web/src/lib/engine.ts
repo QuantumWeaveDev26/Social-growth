@@ -16,7 +16,7 @@ import { publishToMeta, platformsFor, MetaError, checkConnection, refreshInstagr
 import { seal, open as openSecret } from "./crypto";
 import { notify } from "./notify";
 import { monthLabel } from "./format";
-import { veoFor, imageToVideo, motionPrompt } from "./veo";
+import { videoFor, flowVideo, motionPrompt } from "./flow";
 import { knowledgeFor } from "./knowledge";
 
 const run = promisify(execFile);
@@ -381,7 +381,7 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
 
   // reel: 4 scene images + voiceover + Remotion render
   const scenes = (copy.scenes as Array<Record<string, string>>) || [];
-  // all scene images at once, then all Veo clips at once (much faster than one by one)
+  // scene images, then moving clips (Flow runs them one after another on the Flow server)
   step(`Creating ${scenes.length} scene images`);
   const imgs = await Promise.all(scenes.map((sc) => generateImage(
     `${sc.visual_prompt} A single vertical 9:16 photograph (one frame, not a collage or grid), photorealistic like a real documentary photo, natural light, real Indian setting, clear space at top and bottom, a calm settled moment where nothing is mid-action, any hands resting and natural with five fingers, no screen showing content, absolutely no text, letters or logos.`,
@@ -389,27 +389,24 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
   )));
   const scenePaths = imgs.map((img, i) => { addCost(itemId, img.costUsd); return saveFile(`${dir}/scene${i + 1}.png`, img.png); });
   const clipPaths: (string | null)[] = scenePaths.map(() => null);
-  // voice first: its timing decides how long each scene is on screen, so each clip can be filmed at that length
   step("Recording the voiceover");
   const tts = await textToSpeech(String(copy.vo_script));
   addCost(itemId, tts.costUsd);
   const voice = saveFile(`${dir}/voice.mp3`, tts.mp3);
-  const timing = sceneTiming(scenes, tts.alignment);
-  if (veoFor(item.customerId)) {
+  if (videoFor(item.customerId)) {
     const waited: number[] = scenePaths.map(() => 0);
     const done: boolean[] = scenePaths.map(() => false);
-    const report = () => step(`Filming ${scenePaths.length} scenes with Veo (${done.filter(Boolean).length} done, ${Math.max(...waited)}s)`);
+    const report = () => step(`Filming ${scenePaths.length} scenes in Google Flow (${done.filter(Boolean).length} done, ${Math.max(...waited)}s)`);
     report();
     await Promise.all(scenePaths.map(async (sp, i) => {
       try {
-        const v = await imageToVideo(absPath(sp), motionPrompt(String(scenes[i].visual_prompt || ""), String(scenes[i].motion || "")), {
-          seconds: timing.clipSec[i],
+        const v = await flowVideo(absPath(sp), motionPrompt(String(scenes[i].visual_prompt || ""), String(scenes[i].motion || "")), {
           onWait: (sec) => { waited[i] = sec; report(); },
         });
         addCost(itemId, v.costUsd);
         clipPaths[i] = saveFile(`${dir}/scene${i + 1}.mp4`, v.mp4);
       } catch (e) {
-        console.error(`veo scene ${i + 1} for ${itemId}:`, e instanceof Error ? e.message : e);
+        console.error(`flow scene ${i + 1} for ${itemId}:`, e instanceof Error ? e.message : e);
         copy.veo_errors = [...((copy.veo_errors as string[]) || []), `scene ${i + 1}: ${String(e).slice(0, 200)}`];
       } finally { done[i] = true; report(); }
     }));
@@ -701,28 +698,4 @@ function connectionBroken(customerId: string, connId: string, reason: string) {
     body: `Meta stopped accepting our access to your accounts (${reason}). This usually happens after a password change or when a permission is removed.\n\nYour approved posts are safe and waiting. Reconnect and they go out on schedule.`,
     cta: "Reconnect now",
   });
-}
-
-/** Admin test: writes the same post twice (OpenAI vs Gemini) from one of this client's briefs, for a side-by-side look. */
-export async function compareWriters(customerId: string) {
-  const key = `writer_compare:${customerId}`;
-  const set = (v: Record<string, unknown>) => {
-    const value = JSON.stringify({ ...v, at: Date.now() });
-    db.insert(schema.kv).values({ key, value }).onConflictDoUpdate({ target: schema.kv.key, set: { value } }).run();
-  };
-  const c = db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
-  const profile = latestProfile(customerId);
-  const item = db.select().from(schema.contentItems).where(and(eq(schema.contentItems.customerId, customerId), eq(schema.contentItems.type, "post"))).orderBy(desc(schema.contentItems.slotAt)).get();
-  if (!c || !profile || !item) { set({ status: "failed", error: "Needs a brand profile and at least one planned post." }); return; }
-  set({ status: "running" });
-  const user = `${businessFacts(c)}\n\nBRIEF:\n${item.brief}\nBRAND COLOURS: ${c.brandColors || "[]"}`;
-  const out: Record<string, unknown> = { status: "done", brief: JSON.parse(item.brief).topic || JSON.parse(item.brief).title || "" };
-  for (const engine of ["openai", "gemini"] as const) {
-    try {
-      const t0 = Date.now();
-      const r = await chatJson<Record<string, unknown>>(sys("post", profile.profileMd), user, { engine });
-      out[engine] = { model: r.engine, seconds: Math.round((Date.now() - t0) / 1000), costUsd: r.costUsd, on_image_text: r.data.on_image_text, instagram_caption: r.data.instagram_caption, facebook_post: r.data.facebook_post };
-    } catch (e) { out[engine] = { error: String(e instanceof Error ? e.message : e).slice(0, 300) }; }
-  }
-  set(out);
 }
