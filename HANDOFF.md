@@ -73,7 +73,7 @@ Customer pages: `/onboarding` (plan → business → brand kit → connect Meta 
 ## 4 Nov additions
 - NO Google Cloud (owner's decision, 3 Dec 2026): veo.ts, the Gemini text/image paths and /api/studio were deleted.
 - Images + videos: Google Flow via the team's Flow Automator server (repo QuantumWeaveDev26/flow-automator,
-  https://flow.agentarjun.tech). src/lib/flow.ts calls its /mcp endpoint (flow_generate + flow_job) with FLOW_API_URL +
+  https://flow-automator-dell.agentarjun.tech). src/lib/flow.ts calls its /mcp endpoint (flow_generate + flow_job) with FLOW_API_URL +
   FLOW_API_KEY (a member key from its Admin). Reference images (current creative, logo, product, first frame) are
   attached. Flow runs one job at a time. If Flow fails or isn't configured, post images fall back to OpenAI
   (gpt-image via the n8n gateway); IMAGE_ENGINE=openai forces OpenAI. Reels: moving clips per client (admin switch,
