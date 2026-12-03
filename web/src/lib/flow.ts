@@ -49,12 +49,17 @@ async function run(type: "image" | "video", prompt: string, o: { aspect?: Aspect
   const id = queued.match(/job (\w+)/)?.[1];
   if (!id) throw new Error(`Flow didn't return a job id: ${queued.slice(0, 200)}`);
   const started = Date.now();
+  let fails = 0;
   const limit = o.timeoutMs ?? (type === "video" ? 45 : 25) * 60_000; // includes waiting behind other jobs
   for (;;) {
     await new Promise((r) => setTimeout(r, 8000));
     let job: Job;
-    try { job = JSON.parse(await tool("flow_job", { id })); } catch (e) {
-      if (Date.now() - started > limit) throw e;
+    try { job = JSON.parse(await tool("flow_job", { id })); fails = 0; } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // an older Flow Automator without the flow_job tool: waiting won't help
+      if (/flow_job|not found|unknown tool|method not found/i.test(msg)) throw new Error(`Flow Automator is out of date (no flow_job tool): update it on the Dell. Job ${id} may still finish there. ${msg.slice(0, 120)}`);
+      console.error(`Flow poll ${id} failed:`, msg.slice(0, 200));
+      if (++fails >= 15 || Date.now() - started > limit) throw e; // ~2 minutes of failures in a row
       continue; // a blip talking to the Flow server: keep waiting
     }
     o.onWait?.(Math.round((Date.now() - started) / 1000), job.progress || job.status);

@@ -84,7 +84,7 @@ export default async function AdminOverview() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold">AI check</h2>
-                <p className="mt-1 text-sm text-ink-2">Writes one headline and makes one image on the server with Google, about ₹10. Run it before a demo.{c?.at ? ` Last run ${new Date(c.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.` : ""}</p>
+                <p className="mt-1 text-sm text-ink-2">Writes one headline and makes one image through Google Flow (your Flow credits; OpenAI only if Flow fails), 1–5 minutes. Run it before a demo.{c?.at ? ` Last run ${new Date(c.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.` : ""}</p>
               </div>
               <form action={runAiCheckAction}><SubmitButton className="btn btn-primary" pending="Starting" disabled={busy}>{c ? "Run again" : "Run AI check"}</SubmitButton></form>
             </div>
