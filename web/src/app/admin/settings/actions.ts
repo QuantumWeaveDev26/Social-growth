@@ -1,0 +1,43 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { SETTINGS, setSetting, clearSetting, type SettingName } from "@/lib/secrets";
+
+const back = () => revalidatePath("/admin/settings");
+
+/** Saves one key/address (encrypted). Empty input = keep what's there. Returns a short message for the page. */
+export async function saveSetting(_: unknown, fd: FormData): Promise<{ ok: boolean; msg: string }> {
+  await requireAdmin();
+  const name = String(fd.get("name")) as SettingName;
+  const def = SETTINGS.find((s) => s.name === name);
+  if (!def) return { ok: false, msg: "Unknown setting" };
+  if (fd.get("clear") === "1") { clearSetting(name); back(); return { ok: true, msg: "Removed" }; }
+  const value = String(fd.get("value") || "").trim();
+  if (!value) return { ok: false, msg: "Nothing entered" };
+  if (!def.pattern.test(value)) return { ok: false, msg: `That doesn't look like ${def.hint}` };
+  setSetting(name, value);
+  back();
+  return { ok: true, msg: "Saved (encrypted)" };
+}
+
+/** Checks the Flow server answers with this key (no credits used). */
+export async function testFlow(): Promise<{ ok: boolean; msg: string }> {
+  await requireAdmin();
+  try {
+    const { flowPing } = await import("@/lib/flow");
+    const r = await flowPing();
+    return { ok: true, msg: `Connected in ${r.ms} ms. ${r.worker}` };
+  } catch (e) { return { ok: false, msg: String(e instanceof Error ? e.message : e).slice(0, 300) }; }
+}
+
+/** Checks the OpenAI key with a tiny request (lists models; costs nothing). */
+export async function testOpenAI(): Promise<{ ok: boolean; msg: string }> {
+  await requireAdmin();
+  const { getSetting } = await import("@/lib/secrets");
+  const key = getSetting("OPENAI_API_KEY");
+  if (!key) return { ok: false, msg: "No OpenAI key saved" };
+  try {
+    const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20_000) });
+    return r.ok ? { ok: true, msg: "Key works" } : { ok: false, msg: `OpenAI said ${r.status}${r.status === 401 ? " (wrong or revoked key)" : ""}` };
+  } catch (e) { return { ok: false, msg: String(e instanceof Error ? e.message : e).slice(0, 200) }; }
+}

@@ -75,7 +75,8 @@ Customer pages: `/onboarding` (plan → business → brand kit → connect Meta 
 - Images + videos: Google Flow via the team's Flow Automator server (repo QuantumWeaveDev26/flow-automator,
   https://flow-automator-dell.agentarjun.tech). src/lib/flow.ts calls its /mcp endpoint (flow_generate + flow_job) with FLOW_API_URL +
   FLOW_API_KEY (a member key from its Admin). Reference images (current creative, logo, product, first frame) are
-  attached. Flow runs one job at a time. If Flow fails or isn't configured, post images fall back to OpenAI
+  attached. Flow runs one job at a time. The address + key (and the OpenAI key for leads) are entered in
+  Admin → Settings: stored AES-GCM encrypted in kv `secret:<NAME>` (src/lib/secrets.ts), overriding env vars. If Flow fails or isn't configured, post images fall back to OpenAI
   (gpt-image via the n8n gateway); IMAGE_ENGINE=openai forces OpenAI. Reels: moving clips per client (admin switch,
   kv veo_for:<id>) or for everyone with REEL_VIDEO=on.
 - Writing (plans, captions, profiles, lead checks, vision captions): OpenAI through the n8n gateway (AI_TEXT_MODEL).

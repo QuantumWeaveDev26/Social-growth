@@ -15,6 +15,7 @@ import { db, schema } from "@/db";
 import { businessFacts } from "./engine";
 import { chatJson } from "./ai";
 import { knowledgeFor } from "./knowledge";
+import { getSetting } from "./secrets";
 
 type StepFn = (s: string) => void;
 
@@ -75,13 +76,13 @@ function parseLeads(text: string): { leads: LeadCandidate[]; searched?: string; 
 }
 
 export const leadsEngine = () => "openai" as const;
-export const leadsReady = () => !!process.env.OPENAI_API_KEY;
+export const leadsReady = () => !!getSetting("OPENAI_API_KEY");
 
 async function searchOpenAI(prompt: string) {
   const model = process.env.LEADS_OPENAI_MODEL || "gpt-5";
   const res = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${getSetting("OPENAI_API_KEY")}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, tools: [{ type: "web_search" }], input: prompt }),
     signal: AbortSignal.timeout(600_000),
   });
@@ -114,7 +115,7 @@ export async function findLeads(customerId: string, o: { count?: number } = {}, 
   const prior = db.select().from(schema.leads).where(eq(schema.leads.customerId, customerId)).all();
   const exclude = prior.map((l) => `${l.name}${l.website ? ` (${host(l.website)})` : ""}`).slice(-60);
   const runId = crypto.randomUUID();
-  if (!leadsReady()) throw new Error("Lead finder needs OPENAI_API_KEY on the server");
+  if (!leadsReady()) throw new Error("Lead finder needs an OpenAI API key: add it in Admin → Settings");
 
   step("Searching the web for leads (OpenAI web search)");
   const prompt = searchPrompt(businessFacts(c), { count: Math.min(12, want * 3), audience: t.audience || "auto", areas: t.areas || String(d.city || ""), ideal: t.ideal_customer || String(d.audience || ""), exclude });

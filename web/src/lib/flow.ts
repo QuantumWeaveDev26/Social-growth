@@ -2,26 +2,27 @@
  * Images and videos through the team's Flow Automator server (QuantumWeaveDev26/flow-automator), which drives
  * Google Flow with the team's Flow credits. BrandMint does NOT call Google Cloud / Vertex / Gemini APIs.
  *
- * Server: FLOW_API_URL (e.g. https://flow.agentarjun.tech) + FLOW_API_KEY (a member key made in its Admin).
+ * Server address + key: Admin → Settings (stored encrypted), or the FLOW_API_URL / FLOW_API_KEY env vars.
  * We call its hosted MCP endpoint (stateless JSON-RPC): flow_generate queues a job, flow_job reports JSON status
  * with signed download links. Flow runs one job at a time, so calls here simply wait their turn.
  */
 import fs from "node:fs";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { getSetting } from "./secrets";
 
 export type Aspect = "1:1" | "4:5" | "3:4" | "9:16" | "16:9";
 type Job = { id: string; status: string; progress?: string; error?: string; warnings?: string[]; links?: string[] };
 
-const BASE = () => (process.env.FLOW_API_URL || "").replace(/\/$/, "");
-export const flowConfigured = () => !!(BASE() && process.env.FLOW_API_KEY);
+const BASE = () => getSetting("FLOW_API_URL").replace(/\/$/, "");
+export const flowConfigured = () => !!(BASE() && getSetting("FLOW_API_KEY"));
 
 let rpcId = 0;
 async function tool(name: string, args: Record<string, unknown>): Promise<string> {
-  if (!flowConfigured()) throw new Error("Flow isn't configured (FLOW_API_URL / FLOW_API_KEY missing)");
+  if (!flowConfigured()) throw new Error("Flow isn't set up: add the Flow Automator address and key in Admin → Settings");
   const res = await fetch(`${BASE()}/mcp`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${process.env.FLOW_API_KEY}` },
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${getSetting("FLOW_API_KEY")}` },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: args } }),
     signal: AbortSignal.timeout(120_000),
   });
@@ -67,6 +68,13 @@ async function run(type: "image" | "video", prompt: string, o: { aspect?: Aspect
     if (job.status === "failed" || job.status === "cancelled") throw new Error(`Flow ${type} ${job.status}: ${job.error || "no reason given"}`);
     if (Date.now() - started > limit) throw new Error(`Flow ${type} took longer than ${Math.round(limit / 60000)} minutes (job ${id} is ${job.status}${job.progress ? `: ${job.progress}` : ""})`);
   }
+}
+
+/** Admin test: lists this key's recent jobs on the Flow server (no credits used). */
+export async function flowPing() {
+  const t0 = Date.now();
+  const text = await tool("flow_list_jobs", { limit: 1 });
+  return { ms: Date.now() - t0, worker: (text.split("\n")[0] || "").slice(0, 160) };
 }
 
 /** One image from Flow (any format Flow returns is converted to PNG). Uses the team's Flow credits (no per-image bill). */
