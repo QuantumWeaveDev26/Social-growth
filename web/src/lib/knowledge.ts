@@ -17,17 +17,19 @@ export const KB_SECTIONS = [
   { id: "quality", label: "Quality check and compliance", hint: "Hard gates, 0–10 score, compliance. Editor step." },
   { id: "leads", label: "Lead finder", hint: "How to find and qualify leads for a client (trial first leads). Paste your ChatGPT lead-finding instructions here; every lead search reads them first." },
   { id: "linkedin", label: "LinkedIn playbook", hint: "Hooks, structures and formatting for LinkedIn posts. Built from Admin → Creator study. LinkedIn posts." },
+  { id: "creative", label: "Creative intelligence (QW)", hint: "Angle vs hook vs format, buying motivations, feature → value, ad formats, image brief and review rules. Distilled from the QW Ad Creative Intelligence skill. Month plan, posts, reels, editor." },
+  { id: "ads", label: "Meta ads and metrics (QW)", hint: "Paid-ads strategy, metric definitions and optimisation rules for the Meta Growth service. Not used by content steps yet." },
 ] as const;
 export type KbId = (typeof KB_SECTIONS)[number]["id"];
 
 /** Which sections each writing step reads. */
 const STAGE: Record<string, KbId[]> = {
   brand_profile: ["core", "strategy", "industries"],
-  month_plan: ["core", "strategy", "hooks", "industries"],
-  post: ["core", "hooks", "posts", "visuals", "captions", "industries"],
-  reel: ["core", "hooks", "reels", "visuals", "captions", "industries"],
-  editor: ["core", "captions", "quality", "industries"],
-  linkedin_post: ["core", "hooks", "linkedin", "captions", "industries"],
+  month_plan: ["core", "strategy", "creative", "hooks", "industries"],
+  post: ["core", "hooks", "creative", "posts", "visuals", "captions", "industries"],
+  reel: ["core", "hooks", "creative", "reels", "visuals", "captions", "industries"],
+  editor: ["core", "captions", "creative", "quality", "industries"],
+  linkedin_post: ["core", "hooks", "creative", "linkedin", "captions", "industries"],
   leads: ["leads", "industries"],
 };
 
