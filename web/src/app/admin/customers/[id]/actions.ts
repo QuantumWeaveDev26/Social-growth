@@ -63,7 +63,7 @@ export async function adminRemakeReel(fd: FormData) {
   const it = db.select().from(schema.contentItems).where(and(eq(schema.contentItems.id, itemId), eq(schema.contentItems.customerId, id))).get();
   if (!it || it.type !== "reel" || ["generating", "published"].includes(it.status)) return;
   db.update(schema.contentItems).set({ status: "planned", error: null }).where(eq(schema.contentItems.id, itemId)).run();
-  enqueue("generate_item", { itemId }, { customerId: id });
+  enqueue("generate_item", { itemId, silent: true }, { customerId: id });
   back(id);
 }
 

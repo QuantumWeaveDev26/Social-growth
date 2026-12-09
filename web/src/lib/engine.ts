@@ -289,7 +289,7 @@ export async function redoPostImage(itemId: string) {
   db.update(schema.contentItems).set({ mediaPath: jpg, thumbPath: rel, updatedAt: new Date() }).where(eq(schema.contentItems.id, itemId)).run();
 }
 
-export async function generateItem(itemId: string, step: StepFn = () => {}) {
+export async function generateItem(itemId: string, step: StepFn = () => {}, o: { silent?: boolean } = {}) {
   await makeItem(itemId, step);
   const it = db.select({ planId: schema.contentItems.planId, status: schema.contentItems.status }).from(schema.contentItems).where(eq(schema.contentItems.id, itemId)).get();
   if (it?.planId === "ready" && it.status === "awaiting_approval") {
@@ -297,6 +297,7 @@ export async function generateItem(itemId: string, step: StepFn = () => {}) {
     db.update(schema.contentItems).set({ status: "ready_draft", updatedAt: new Date() }).where(eq(schema.contentItems.id, itemId)).run();
     return;
   }
+  if (o.silent) return; // an admin remake: the team checks it before the client hears about it
   afterItemMade(itemId);
 }
 
@@ -382,15 +383,33 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
   // reel: 4 scene images + voiceover + Remotion render
   const scenes = (copy.scenes as Array<Record<string, string>>) || [];
   // scene images, then moving clips (Flow runs them one after another on the Flow server)
-  step(`Creating ${scenes.length} scene images`);
-  const imgs = await Promise.all(scenes.map((sc) => generateImage(
-    `${sc.visual_prompt} A single vertical 9:16 photograph (one frame, not a collage or grid), photorealistic like a real documentary photo, natural light, real Indian setting, clear space at top and bottom, a calm settled moment where nothing is mid-action, any hands resting and natural with five fingers, no screen showing content, absolutely no text, letters or logos.`,
-    "1024x1536",
-  )));
+  // one at a time: Flow runs one job at a time anyway, and each image gets its own wait limit
+  const imgs: Awaited<ReturnType<typeof generateImage>>[] = [];
+  const engines: string[] = [];
+  for (const [i, sc] of scenes.entries()) {
+    step(`Creating scene image ${i + 1} of ${scenes.length}`);
+    const t0 = Date.now();
+    const img = await generateImage(
+      `${sc.visual_prompt} A single vertical 9:16 photograph (one frame, not a collage or grid), photorealistic like a real documentary photo, natural light, real Indian setting, clear space at top and bottom, a calm settled moment where nothing is mid-action, any hands resting and natural with five fingers, no screen showing content, absolutely no text, letters or logos.`,
+      "1024x1536",
+    );
+    engines.push(img.engine || "?");
+    console.log(`reel ${itemId} scene ${i + 1}: ${img.engine} in ${Math.round((Date.now() - t0) / 1000)}s`);
+    imgs.push(img);
+  }
+  copy.image_engines = engines;
   const scenePaths = imgs.map((img, i) => { addCost(itemId, img.costUsd); return saveFile(`${dir}/scene${i + 1}.png`, img.png); });
   const clipPaths: (string | null)[] = scenePaths.map(() => null);
   step("Recording the voiceover");
-  const tts = await textToSpeech(String(copy.vo_script));
+  const script = String(copy.vo_script || "");
+  let tts = await textToSpeech(script);
+  const secs = (t: typeof tts) => t.alignment.character_end_times_seconds.at(-1) || 0;
+  if (secs(tts) < 15) {
+    console.error(`reel ${itemId}: voiceover only ${secs(tts).toFixed(1)}s for ${script.split(/\s+/).length} words, retrying`);
+    tts = await textToSpeech(script);
+  }
+  console.log(`reel ${itemId}: voiceover ${secs(tts).toFixed(1)}s, ${script.split(/\s+/).length} words`);
+  if (secs(tts) < 15) throw new Error(`Voiceover came out ${secs(tts).toFixed(1)} seconds (script ${script.split(/\s+/).length} words); a reel needs about 30 seconds`);
   addCost(itemId, tts.costUsd);
   const voice = saveFile(`${dir}/voice.mp3`, tts.mp3);
   if (videoFor(item.customerId)) {

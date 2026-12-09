@@ -23,7 +23,7 @@ async function handle(job: NonNullable<ReturnType<typeof claimNext>>) {
     const step = stepper(job.id);
     if (job.type === "brand_profile") await buildBrandProfile(p.customerId, step);
     else if (job.type === "plan_month") await planMonth(p.customerId, p.month, step);
-    else if (job.type === "generate_item") await generateItem(p.itemId, step);
+    else if (job.type === "generate_item") await generateItem(p.itemId, step, { silent: !!p.silent });
     else if (job.type === "publish_due") await publishDue();
     else if (job.type === "send_email") await deliverNotification(p.notificationId, p.cta);
     else if (job.type === "veo_test") await runVideoTest(p.customerId);

@@ -118,7 +118,13 @@ async function rawImage(prompt: string, size: ImageSize, o: { refs?: Buffer[]; r
     }
   }
   const oaSize = size === "4:5" ? "1024x1536" : size;
-  const r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model: process.env.AI_IMAGE_MODEL || "gpt-image-1.5", quality: "high" });
+  const model = process.env.AI_IMAGE_MODEL || "gpt-image-1";
+  let r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model, quality: "high" });
+  // the configured model isn't available on this OpenAI account: fall back to the standard image model
+  if (!r.b64 && model !== "gpt-image-1" && /does not exist|invalid_value|model/i.test(JSON.stringify(r.error || ""))) {
+    console.error(`OpenAI image model ${model} unavailable, retrying with gpt-image-1`);
+    r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model: "gpt-image-1", quality: "high" });
+  }
   if (!r.b64) throw new Error("Image generation failed: " + JSON.stringify(r.error).slice(0, 300));
   // gpt-image-1.5 high quality list prices: $0.133 square, $0.200 tall/wide
   return { png: Buffer.from(r.b64, "base64"), costUsd: oaSize === "1024x1024" ? 0.133 : 0.2, engine: "openai" };
