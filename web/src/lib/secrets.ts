@@ -10,6 +10,7 @@ import { seal, open } from "./crypto";
 export const SETTINGS = [
   { name: "FLOW_API_URL", label: "Flow Automator address", secret: false, hint: "https://flow-automator-dell.agentarjun.tech", pattern: /^https:\/\/[^\s/]+(\/\S*)?$/ },
   { name: "FLOW_API_KEY", label: "Flow Automator key (brandmint-server member)", secret: true, hint: "flw_…", pattern: /^flw_[\w-]{20,}$/ },
+  { name: "META_ADS_TOKEN", label: "Meta ads token (system user with ads_management)", secret: true, hint: "EAA…", pattern: /^EAA[\w-]{40,}$/ },
   { name: "OPENAI_API_KEY", label: "OpenAI API key (lead finder)", secret: true, hint: "sk-…", pattern: /^sk-[\w-]{20,}$/ },
 ] as const;
 export type SettingName = (typeof SETTINGS)[number]["name"];

@@ -137,3 +137,10 @@ On the owner's Windows PC the project also lives in `C:\content-auto\saas` with 
 ## Owner preferences
 
 Naveen (Brandmint AI Private Limited) wants short, direct answers and ready-to-use steps with exact links; he works fast and dislikes long waits without updates. Indian context (INR, IST, GST-inclusive pricing).
+
+## Meta ad campaigns (Dec 2026)
+- Client page → "Meta ad campaigns": set the client's ad account ID, "Draft a campaign with AI" (job campaign_draft: plan + 2-3 ads; reuses posts/reels or makes 4:5 images in Flow), edit plan/ads, add ads from posts/reels or upload files.
+- Flow: Draft → Send to client (client approves on /app/campaigns) or "Client approved (WhatsApp/phone)" → "Create in Meta (paused)" (job campaign_create, resumable) → "Go live" (needs client approval; job campaign_live) → daily sync of Meta status, review feedback and results (cycle task "campaigns", or "Refresh status").
+- Token: Admin → Settings "Meta ads token" (system user in the Vision Impact portfolio with ads_management, ads_read, pages_manage_ads, business_management, assigned to client ad accounts/Pages via partner access); falls back to META_SYSTEM_USER_TOKEN. Test button lists reachable ad accounts.
+- Objectives: whatsapp (OUTCOME_ENGAGEMENT, destination WHATSAPP, CONVERSATIONS), calls (PHONE_CALL), traffic (LINK_CLICKS), awareness (REACH). Campaign budget (CBO) daily, ad set Advantage+ audience, city targeting via adgeolocation search.
+- Client page also has "Job queue": hold / run now / cancel per job, hold all.

@@ -16,6 +16,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { generationPaused, generationAllowList } from "@/lib/jobs";
 import { BusinessConnect, ReadyContent } from "./ReadyContent";
 import { TrialPanel } from "./TrialPanel";
+import { CampaignPanel, QueuePanel } from "./CampaignPanel";
 
 export const metadata = { title: "Customer" };
 export const dynamic = "force-dynamic";
@@ -151,7 +152,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </section>
         </div>
 
+        <QueuePanel customerId={id} />
         <TrialPanel customerId={id} />
+        <CampaignPanel customerId={id} />
 
         <ReadyContent customerId={id} connected={conn?.status === "connected" && conn.mode === "live"} postingTimes={JSON.parse(c.postingTimes || '["10:00","18:30"]')} />
 

@@ -1,7 +1,7 @@
 import { and, asc, eq, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 
-export type JobType = "brand_profile" | "plan_month" | "generate_item" | "publish_due" | "send_email" | "veo_test" | "creator_study" | "creator_synthesis" | "ai_check" | "redo_image" | "ready_remake" | "trial_setup" | "find_leads";
+export type JobType = "brand_profile" | "plan_month" | "generate_item" | "publish_due" | "send_email" | "veo_test" | "creator_study" | "creator_synthesis" | "ai_check" | "redo_image" | "ready_remake" | "trial_setup" | "find_leads" | "campaign_draft" | "campaign_create" | "campaign_live" | "campaign_sync";
 
 export function enqueue(type: JobType, payload: Record<string, unknown>, opts: { customerId?: string; runAt?: Date } = {}) {
   return db
@@ -12,7 +12,7 @@ export function enqueue(type: JobType, payload: Record<string, unknown>, opts: {
 }
 
 /** Jobs that spend AI credit. They wait while generation is paused (globally or for that customer). */
-const SPENDING = ["brand_profile", "plan_month", "generate_item", "trial_setup", "find_leads"];
+const SPENDING = ["brand_profile", "plan_month", "generate_item", "trial_setup", "find_leads", "campaign_draft"];
 
 export function generationPaused() {
   return db.select().from(schema.kv).where(eq(schema.kv.key, "generation_paused")).get()?.value === "1";

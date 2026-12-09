@@ -41,3 +41,14 @@ export async function testOpenAI(): Promise<{ ok: boolean; msg: string }> {
     return r.ok ? { ok: true, msg: "Key works" } : { ok: false, msg: `OpenAI said ${r.status}${r.status === 401 ? " (wrong or revoked key)" : ""}` };
   } catch (e) { return { ok: false, msg: String(e instanceof Error ? e.message : e).slice(0, 200) }; }
 }
+
+/** Lists the ad accounts the Meta ads token can manage (read only). */
+export async function testMetaAds(): Promise<{ ok: boolean; msg: string }> {
+  await requireAdmin();
+  try {
+    const { listAdAccounts, adsReady } = await import("@/lib/metaAds");
+    if (!adsReady()) return { ok: false, msg: "No Meta ads token saved" };
+    const accs = await listAdAccounts();
+    return { ok: true, msg: accs.length ? `Token works. ${accs.length} ad account${accs.length === 1 ? "" : "s"}: ${accs.slice(0, 8).map((a) => `${a.name} (${a.id})`).join(", ")}` : "Token works, but it can't see any ad accounts yet" };
+  } catch (e) { return { ok: false, msg: String(e instanceof Error ? e.message : e).slice(0, 300) }; }
+}

@@ -68,6 +68,17 @@ function migrate(d: Database.Database) {
     why_fit text, first_message text, score integer not null default 0, status text not null default 'review',
     engine text, run_id text, created_at integer not null default (unixepoch() * 1000))`);
   d.exec(`create index if not exists leads_customer on leads (customer_id, status)`);
+  d.exec(`create table if not exists campaigns (
+    id text primary key not null, customer_id text not null, month text not null, name text not null,
+    status text not null default 'draft', spec text not null default '{}', client_note text, meta_campaign_id text,
+    meta_adset_id text, meta_status text, meta_issues text, insights text, error text, step text,
+    created_at integer not null default (unixepoch() * 1000), updated_at integer not null default (unixepoch() * 1000))`);
+  d.exec(`create index if not exists campaigns_customer on campaigns (customer_id, month)`);
+  d.exec(`create table if not exists campaign_ads (
+    id text primary key not null, campaign_id text not null, source text not null, content_item_id text,
+    media_path text not null, kind text not null default 'image', primary_text text, headline text, description text,
+    meta_creative_id text, meta_ad_id text, meta_status text, meta_issues text,
+    created_at integer not null default (unixepoch() * 1000))`);
   d.exec(`create table if not exists workers (
     id text primary key not null, host text not null, concurrency integer not null,
     active integer not null default 0, started_at integer not null, beat_at integer not null)`);

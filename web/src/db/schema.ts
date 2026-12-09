@@ -250,3 +250,45 @@ export const leads = sqliteTable("leads", {
   runId: text("run_id"),
   createdAt: now("created_at"),
 });
+
+/**
+ * Meta ad campaigns the team runs for a client (plan includes N per month).
+ * Lifecycle: draft (AI or admin) -> client_review -> approved -> in_meta (created PAUSED in the client's ad account)
+ * -> live (switched ACTIVE; Meta reviews, metaStatus shows PENDING_REVIEW / ACTIVE / DISAPPROVED / WITH_ISSUES) -> ended.
+ * Nothing is created in Meta or spends money without an admin click; nothing goes live without the client's approval.
+ */
+export const campaigns = sqliteTable("campaigns", {
+  id: id(),
+  customerId: text("customer_id").notNull(),
+  month: text("month").notNull(), // YYYY-MM it counts against
+  name: text("name").notNull(),
+  status: text("status").notNull().default("draft"), // draft | client_review | changes_requested | approved | creating | in_meta | live | paused | ended | error
+  spec: text("spec").notNull().default("{}"), // JSON: objective, daily_budget_inr, start, end, locations[], radius_km, age_min, age_max, cta, destination, audience_note, why
+  clientNote: text("client_note"),
+  metaCampaignId: text("meta_campaign_id"),
+  metaAdsetId: text("meta_adset_id"),
+  metaStatus: text("meta_status"), // effective_status from Meta
+  metaIssues: text("meta_issues"), // review feedback / issues text
+  insights: text("insights"), // JSON {spend, impressions, reach, clicks, results, cpr, at}
+  error: text("error"),
+  step: text("step"), // live progress while creating in Meta
+  createdAt: now("created_at"),
+  updatedAt: now("updated_at"),
+});
+
+export const campaignAds = sqliteTable("campaign_ads", {
+  id: id(),
+  campaignId: text("campaign_id").notNull(),
+  source: text("source").notNull(), // content (an existing post/reel) | flow (generated for the ad) | upload
+  contentItemId: text("content_item_id"),
+  mediaPath: text("media_path").notNull(),
+  kind: text("kind").notNull().default("image"), // image | video
+  primaryText: text("primary_text"),
+  headline: text("headline"),
+  description: text("description"),
+  metaCreativeId: text("meta_creative_id"),
+  metaAdId: text("meta_ad_id"),
+  metaStatus: text("meta_status"),
+  metaIssues: text("meta_issues"),
+  createdAt: now("created_at"),
+});

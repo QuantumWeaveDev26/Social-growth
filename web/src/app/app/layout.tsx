@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { planContents } from "@/lib/plans";
-import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target } from "lucide-react";
+import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target, Megaphone } from "lucide-react";
 import { unreadCount } from "@/lib/notify";
 import { daysLeft } from "@/lib/billing";
 import { ActivityPill } from "@/components/ActivityPanel";
@@ -24,6 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const conn = db.select().from(schema.metaConnections).where(eq(schema.metaConnections.customerId, customer.id)).get();
   const managed = !sub && customer.status === "active"; // agency-managed client: we schedule their ready-made content
   const trial = trialOf(customer);
+  const campaignCount = db.select({ id: schema.campaigns.id }).from(schema.campaigns).where(eq(schema.campaigns.customerId, customer.id)).all().length;
   const leadCount = db.select({ id: schema.leads.id }).from(schema.leads).where(and(eq(schema.leads.customerId, customer.id), eq(schema.leads.status, "approved"))).all().length;
   const menu = (
     <>
@@ -34,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <nav className="mt-6 space-y-1" aria-label="Studio">
         {!managed && <NavLink href="/app" exact icon={<LayoutGrid className="size-[18px]" aria-hidden />}>Proof sheet</NavLink>}
         <NavLink href="/app/schedule" icon={<CalendarClock className="size-[18px]" aria-hidden />}>Schedule</NavLink>
+        {campaignCount > 0 && <NavLink href="/app/campaigns" icon={<Megaphone className="size-[18px]" aria-hidden />}>Ad campaigns</NavLink>}
         {(trial || leadCount > 0) && <NavLink href="/app/leads" icon={<Target className="size-[18px]" aria-hidden />}>Leads</NavLink>}
         <NavLink href="/app/activity" icon={<Activity className="size-[18px]" aria-hidden />}>Activity</NavLink>
         <NavLink href="/app/notifications" icon={<Bell className="size-[18px]" aria-hidden />} badge={unread}>Notifications</NavLink>

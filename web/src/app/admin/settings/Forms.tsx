@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { saveSetting, testFlow, testOpenAI } from "./actions";
+import { saveSetting, testFlow, testOpenAI, testMetaAds } from "./actions";
 
 type R = { ok: boolean; msg: string } | null;
 const Msg = ({ r }: { r: R }) => (r ? <p className={`mt-2 text-sm ${r.ok ? "text-mint-deep" : "text-red"}`} role="status">{r.msg}</p> : null);
@@ -26,11 +26,11 @@ export function SettingForm({ name, label, hint, secret, source, shown }: { name
   );
 }
 
-export function TestButton({ what }: { what: "flow" | "openai" }) {
-  const [r, act, pending] = useActionState(async () => (what === "flow" ? testFlow() : testOpenAI()), null as R);
+export function TestButton({ what }: { what: "flow" | "openai" | "meta" }) {
+  const [r, act, pending] = useActionState(async () => (what === "flow" ? testFlow() : what === "meta" ? testMetaAds() : testOpenAI()), null as R);
   return (
     <form action={act}>
-      <button className="btn btn-ghost" disabled={pending}>{pending ? "Testing…" : what === "flow" ? "Test Flow connection" : "Test OpenAI key"}</button>
+      <button className="btn btn-ghost" disabled={pending}>{pending ? "Testing…" : what === "flow" ? "Test Flow connection" : what === "meta" ? "Test Meta ads token" : "Test OpenAI key"}</button>
       <Msg r={r} />
     </form>
   );

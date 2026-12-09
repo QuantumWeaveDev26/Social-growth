@@ -33,6 +33,10 @@ async function handle(job: NonNullable<ReturnType<typeof claimNext>>) {
     else if (job.type === "redo_image") await redoPostImage(p.itemId);
     else if (job.type === "trial_setup") { const { setupTrial } = await import("../src/lib/trial"); await setupTrial(p.customerId, step); }
     else if (job.type === "find_leads") { const { findLeads } = await import("../src/lib/leads"); await findLeads(p.customerId, { count: p.count }, step); }
+    else if (job.type === "campaign_draft") { const { draftCampaign } = await import("../src/lib/campaigns"); await draftCampaign(p.campaignId, step); }
+    else if (job.type === "campaign_create") { const { createInMeta } = await import("../src/lib/campaigns"); await createInMeta(p.campaignId, step); }
+    else if (job.type === "campaign_live") { const { goLive } = await import("../src/lib/campaigns"); await goLive(p.campaignId); }
+    else if (job.type === "campaign_sync") { const { syncCampaign } = await import("../src/lib/campaigns"); await syncCampaign(p.campaignId); }
     else if (job.type === "ready_remake") { const { remakeReady } = await import("../src/lib/readyRemake"); await remakeReady(p.itemId, p.opts); }
     finishJob(job.id);
     console.log(new Date().toISOString(), "done", job.type, job.id);
@@ -41,6 +45,11 @@ async function handle(job: NonNullable<ReturnType<typeof claimNext>>) {
     console.error(new Date().toISOString(), "error", job.type, msg);
     if (job.type === "generate_item" && job.attempts >= 3) {
       db.update(schema.contentItems).set({ status: "failed", error: msg.slice(0, 400) }).where(eq(schema.contentItems.id, p.itemId)).run();
+    }
+    if (job.type.startsWith("campaign_")) {
+      db.update(schema.campaigns).set({ error: msg.slice(0, 600), step: null, ...(job.type === "campaign_draft" ? { status: "error" } : {}) }).where(eq(schema.campaigns.id, p.campaignId)).run();
+      finishJob(job.id, msg.slice(0, 1000));
+      return;
     }
     if (job.type === "ready_remake") {
       // paid AI call: never retried automatically; the admin sees the error and decides
