@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Plan } from "@/db/schema";
 
-export const razorpayLive = () => Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+/** Payments are off (everything free) unless PAYMENTS_ENABLED=1 and both Razorpay keys are set. */
+export const razorpayLive = () => process.env.PAYMENTS_ENABLED === "1" && Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
 
 async function rzp<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");

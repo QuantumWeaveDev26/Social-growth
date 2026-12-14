@@ -24,7 +24,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
   const pendingPlanId = db.select().from(schema.kv).where(eq(schema.kv.key, `pending_plan:${customer.id}`)).get()?.value;
   const pendingPlan = pendingPlanId && pendingPlanId !== sub?.planId ? plans.find((p) => p.id === pendingPlanId) : undefined;
   const remakes = remakeAllowance(customer.id);
-  const payLine = !sub ? "" : sub.provider === "demo" ? "Demo billing: renews automatically without charging."
+  const payLine = !sub ? "" : sub.provider === "demo" ? "Free plan: renews automatically, no charge."
     : autopay ? (sub.rzpStatus === "pending" ? "Auto-pay: last charge failed, Razorpay is retrying. Check your UPI mandate or card." : `Auto-pay is on. Next charge ${day(sub.periodEnd)}${pendingPlan ? ` on the ${pendingPlan.name} plan` : ""}.`)
     : sub.rzpStatus === "cancelling" || sub.rzpStatus === "cancelled" ? `Auto-pay is off. The plan ends ${day(sub.periodEnd)}.`
     : sub.rzpStatus === "halted" ? "Auto-pay stopped after failed charges. Set it up again to continue."
@@ -63,8 +63,8 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           <div className="sticky top-8 space-y-6 rounded-[14px] bg-sheet p-6 ring-1 ring-line">
             {!live ? (
               <>
-                <div><h2 className="font-bold">Renew or change plan</h2><p className="mt-1 text-sm text-ink-2">Demo server: no card is charged.</p></div>
-                <PlanForm plans={plans} current={sub?.planId ?? "growth"} mode="demo" label="Renew (demo)" />
+                <div><h2 className="font-bold">Renew or change plan</h2><p className="mt-1 text-sm text-ink-2">Free for now. No card needed.</p></div>
+                <PlanForm plans={plans} current={sub?.planId ?? "growth"} mode="demo" label="Renew plan" />
               </>
             ) : autopay ? (
               <>

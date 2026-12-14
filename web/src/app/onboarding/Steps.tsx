@@ -64,9 +64,9 @@ export function PlanStep({ plans, current, live, paid }: { plans: Plan[]; curren
       </div>
       <div className="mt-6 space-y-3">
         <FormError message={state?.error || payError} />
-        {!live && <p className="text-sm text-ink-3">Payments are in demo mode on this server. No card is charged.</p>}
+        {!live && <p className="text-sm text-ink-3">Free for now. No card needed.</p>}
         <SubmitButton className="btn btn-primary px-6 py-3" pending="Opening payment">
-          {paid ? "Update plan and continue" : live ? "Set up auto-pay and continue" : "Activate plan (demo) and continue"}
+          {paid ? "Update plan and continue" : live ? "Set up auto-pay and continue" : "Activate plan and continue"}
         </SubmitButton>
       </div>
     </form>

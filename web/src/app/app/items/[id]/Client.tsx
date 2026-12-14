@@ -59,12 +59,12 @@ export function ChangesForm({ itemId, freeLeft, freeTotal, resetsOn, price, kind
       </div>
       {paid && (
         <p className="mt-4 rounded-[10px] bg-amber-wash px-3 py-2 text-sm text-amber-deep">
-          You’ve used your {freeTotal} revision round{freeTotal === 1 ? "" : "s"} this month. They reset on {resetsOn}. You can still change this {what} now for {priceLabel} (GST included), paid securely with Razorpay.
+          You’ve used your {freeTotal} revision round{freeTotal === 1 ? "" : "s"} this month. They reset on {resetsOn}. {live ? <>You can still change this {what} now for {priceLabel} (GST included), paid securely with Razorpay.</> : <>You can still change this {what} now, free of charge.</>}
         </p>
       )}
       <div className="mt-4 flex items-center gap-4">
         <SubmitButton className="btn btn-amber" pending={paid ? "Opening payment" : "Sending"} disabled={text.trim().length < 4 || confirming}>
-          {confirming ? "Confirming payment…" : paid ? `Pay ${priceLabel} and remake${live ? "" : " (demo)"}` : free ? "Try again with my note" : pendingNote ? "Update note" : "Add to revision round"}
+          {confirming ? "Confirming payment…" : paid ? (live ? `Pay ${priceLabel} and remake` : "Remake (free)") : free ? "Try again with my note" : pendingNote ? "Update note" : "Add to revision round"}
         </SubmitButton>
         {!free && !paid && <span className="tnum text-sm text-ink-3">{freeLeft} of {freeTotal} revision round{freeTotal === 1 ? "" : "s"} left this month</span>}
       </div>

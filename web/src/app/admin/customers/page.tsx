@@ -141,7 +141,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                 <td className="px-4 py-3">
                   {r.plan ? <span className="block font-medium">{r.plan.name} <span className="font-normal text-ink-3">{inr(r.plan.price)}</span></span> : <span className="text-ink-3">No plan</span>}
                   {r.sub && <span className={`block text-xs ${r.sub.daysLeft <= 0 ? "font-semibold text-red" : r.sub.daysLeft <= 5 ? "text-amber-deep" : "text-ink-3"}`}>
-                    {r.sub.daysLeft <= 0 ? "Expired" : `Renews in ${r.sub.daysLeft}d`}{r.sub.provider === "demo" ? " · demo" : ""}
+                    {r.sub.daysLeft <= 0 ? "Expired" : `Renews in ${r.sub.daysLeft}d`}{r.sub.provider === "demo" ? " · free" : ""}
                   </span>}
                 </td>
                 <td className="px-4 py-3">
