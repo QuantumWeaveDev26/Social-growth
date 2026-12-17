@@ -19,6 +19,7 @@ import { fmtDay, isWeek, periodLabel, weekIndex, weekMonday } from "./format";
 import { assetById, assetsForPlanning, markAssetUsed } from "./assets";
 import { videoFor, flowVideo, motionPrompt } from "./flow";
 import { knowledgeFor } from "./knowledge";
+import { trendsFor } from "./trends";
 
 const run = promisify(execFile);
 const PB_DIR = path.join(process.cwd(), "src/playbooks/saas");
@@ -133,12 +134,6 @@ function weeklyShare(perMonth: number, week: string) {
   return Math.floor((perYear * (w + 1)) / 52) - Math.floor((perYear * w) / 52);
 }
 
-/** Trending topics saved for the planner (n8n trend scan writes kv `trends:<period>` or `trends:latest`). */
-function trendsFor(period: string) {
-  const get = (k: string) => db.select().from(schema.kv).where(eq(schema.kv.key, k)).get()?.value || "";
-  return (get(`trends:${period}`) || get("trends:latest")).slice(0, 4000);
-}
-
 /** Plans one period of content: a calendar month ("2026-12") or an ISO week ("2026-W52"). */
 export async function planMonth(customerId: string, month: string, step: StepFn = () => {}) {
   const c = db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
@@ -177,7 +172,9 @@ export async function planMonth(customerId: string, month: string, step: StepFn 
 
   const assets = assetsForPlanning(customerId);
   const assetLines = assets.map((a) => `- ${a.id} | ${a.kind} | ${a.label} | used ${a.usedCount}x | ${a.description || a.note || "no description yet"}`);
-  const trends = trendsFor(month);
+  let industry = "";
+  try { industry = JSON.parse(c.details || "{}").industry || ""; } catch { /* no details */ }
+  const trends = trendsFor(month, industry);
   const periodLine = weekly
     ? `WEEK: ${periodLabel(month)} (${month}); post on these days only: ${days.map((d) => fmtDay(new Date(d.getTime() + 6 * 3600e3))).join(", ")}`
     : `MONTH: ${month}`;
