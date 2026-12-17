@@ -292,3 +292,23 @@ export const campaignAds = sqliteTable("campaign_ads", {
   metaIssues: text("meta_issues"),
   createdAt: now("created_at"),
 });
+
+/** Client photos and videos. kind image|video; status new → ready (thumb/clip made) → described (AI notes) | failed. */
+export const brandAssets = sqliteTable("brand_assets", {
+  id: id(),
+  customerId: text("customer_id").notNull(),
+  kind: text("kind").notNull(), // image | video
+  path: text("path").notNull(), // the original upload
+  clipPath: text("clip_path"), // video: 1080x1920 H.264 copy without sound, for reels
+  thumbPath: text("thumb_path"), // JPEG preview (video: a frame)
+  originalName: text("original_name"),
+  label: text("label").notNull().default("other"), // product | place | people | offer | testimonial | other
+  note: text("note"), // what the client says it is
+  description: text("description"), // what the AI sees
+  tags: text("tags").notNull().default("[]"),
+  durationSec: real("duration_sec"),
+  status: text("status").notNull().default("new"),
+  error: text("error"),
+  usedCount: integer("used_count").notNull().default(0),
+  createdAt: now("created_at"),
+});

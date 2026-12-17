@@ -8,7 +8,7 @@ import { requireCustomer } from "@/lib/auth";
 import { enqueue } from "@/lib/jobs";
 import { saveFile } from "@/lib/storage";
 import { createSubscription, fetchSubscription, razorpayLive, verifySubscriptionSignature } from "@/lib/razorpay";
-import { currentMonth, nextMonth } from "@/lib/format";
+import { firstPlanPeriod } from "@/lib/format";
 import { applyPayment, applySubscriptionCharge } from "@/lib/billing";
 
 export type StepState = { error?: string; checkout?: { subscriptionId: string; key: string; name: string; email: string; plan: string } } | undefined;
@@ -122,7 +122,7 @@ export async function afterMeta() {
   redirect("/onboarding");
 }
 
-/** Step 5: confirm brand profile (optionally with corrections) and start the first month. */
+/** Step 5: confirm brand profile (optionally with corrections) and start the first plan. */
 export async function confirmProfile(_: StepState, fd: FormData): Promise<StepState> {
   const { customer } = await requireCustomer({ allowOnboarding: true });
   const corrections = String(fd.get("corrections") || "").trim();
@@ -138,9 +138,7 @@ export async function confirmProfile(_: StepState, fd: FormData): Promise<StepSt
   }
   db.update(schema.brandProfiles).set({ confirmed: true }).where(eq(schema.brandProfiles.id, profile.id)).run();
   db.update(schema.customers).set({ status: "active", onboardStep: 6 }).where(eq(schema.customers.id, customer.id)).run();
-  const now = new Date(Date.now() + 5.5 * 3600e3);
-  const daysInMonth = new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 0).getDate();
-  const month = daysInMonth - now.getUTCDate() >= 20 ? currentMonth() : nextMonth(currentMonth());
+  const month = firstPlanPeriod(); // this week (Mon–Thu) or next week; monthly mode as before
   enqueue("plan_month", { customerId: customer.id, month }, { customerId: customer.id });
   redirect("/app?welcome=1");
 }

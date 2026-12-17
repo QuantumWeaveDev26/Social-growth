@@ -8,7 +8,7 @@ import { StatusChip } from "@/components/ui";
 import { AdminShell } from "../../AdminShell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { daysLeft } from "@/lib/billing";
-import { currentMonth, nextMonth, fmtDateTime, inr, monthLabel } from "@/lib/format";
+import { fmtDateTime, inr, periodLabel, firstPlanPeriod, nextPeriod } from "@/lib/format";
 import { mediaUrl } from "@/lib/storage";
 import { adminChangePlan, adminExtend, adminSetStatus, adminRetryFailed, adminReleaseHeld, adminPlanMonth, adminRebuildProfile, adminAttachOwner, adminSendLoginLink, adminAllowGeneration, adminSetVeo, adminVeoTest, adminRedoImages, adminRemakeReel } from "./actions";
 import { flowConfigured, videoFor, videoTestResult } from "@/lib/flow";
@@ -122,10 +122,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <section className="rounded-[14px] bg-sheet p-5 ring-1 ring-line">
             <h2 className="font-bold">Content controls</h2>
             <form action={adminPlanMonth} className="mt-3 flex gap-2"><Hidden />
-              <select name="month" className="field py-1.5" defaultValue={nextMonth(currentMonth())}>
-                {[currentMonth(), nextMonth(currentMonth()), nextMonth(nextMonth(currentMonth()))].map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+              <select name="month" className="field py-1.5" defaultValue={nextPeriod(firstPlanPeriod())}>
+                {[firstPlanPeriod(), nextPeriod(firstPlanPeriod()), nextPeriod(nextPeriod(firstPlanPeriod()))].map((m) => <option key={m} value={m}>{periodLabel(m)}</option>)}
               </select>
-              <SubmitButton className="btn btn-ghost" pending="Queued">Plan month</SubmitButton>
+              <SubmitButton className="btn btn-ghost" pending="Queued">Plan</SubmitButton>
             </form>
             <form action={adminRetryFailed} className="mt-2"><Hidden /><SubmitButton className="btn btn-ghost w-full" pending="Retrying" disabled={!failed.length}>Retry {failed.length} failed item{failed.length === 1 ? "" : "s"}</SubmitButton></form>
             <form action={adminReleaseHeld} className="mt-2"><Hidden /><SubmitButton className="btn btn-ghost w-full" pending="Releasing" disabled={!held}>Release {held} on-hold item{held === 1 ? "" : "s"}</SubmitButton></form>
@@ -216,7 +216,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               const n = (st: string[]) => rows.filter((r) => st.includes(r.status)).reduce((a, r) => a + r.n, 0);
               return (
                 <tr key={m.id}>
-                  <td className="px-4 py-2.5 font-semibold">{monthLabel(m.month)}</td><td className="px-4 capitalize">{m.status}</td>
+                  <td className="px-4 py-2.5 font-semibold">{periodLabel(m.month)}</td><td className="px-4 capitalize">{m.status}</td>
                   <td className="px-4">{rows.reduce((a, r) => a + r.n, 0)}</td><td className="px-4">{n(["awaiting_approval"])}</td>
                   <td className="px-4">{n(["approved", "scheduled", "published"])}</td><td className="px-4">{n(["planned", "generating", "changes_requested"])}</td>
                   <td className={`px-4 ${n(["failed"]) ? "font-semibold text-red" : ""}`}>{n(["failed"])}</td><td className="px-4">{usd(rows.reduce((a, r) => a + (r.cost || 0), 0))}</td>

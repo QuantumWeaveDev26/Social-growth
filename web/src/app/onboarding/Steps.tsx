@@ -1,4 +1,5 @@
 "use client";
+import { AssetUploader, type AssetView } from "@/components/AssetUploader";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Upload } from "lucide-react";
@@ -160,7 +161,7 @@ export function BusinessStep({ name, website, d }: { name: string; website: stri
   );
 }
 
-export function BrandKitStep({ logo, colours, times }: { logo: string | null; colours: string[]; times: string[] }) {
+export function BrandKitStep({ logo, colours, times, assets, assetLabels, assetLimits }: { logo: string | null; colours: string[]; times: string[]; assets: AssetView[]; assetLabels: [string, string][]; assetLimits: { image: number; video: number } }) {
   const [state, action] = useActionState(saveBrandKit, undefined);
   const [preview, setPreview] = useState<string | null>(logo);
   const [c1, setC1] = useState(colours[0] || "#1F9D74");
@@ -208,6 +209,11 @@ export function BrandKitStep({ logo, colours, times }: { logo: string | null; co
           <input type="time" name="t1" defaultValue={times[0] || "10:00"} className="field w-36 tnum" aria-label="First posting time" />
           <input type="time" name="t2" defaultValue={times[1] || "18:30"} className="field w-36 tnum" aria-label="Second posting time" />
         </div>
+      </div>
+      <div className="rounded-[14px] bg-sheet p-4 sm:p-6 ring-1 ring-line">
+        <p className="label">Show us your business <span className="font-normal text-ink-3">(optional, but it makes the biggest difference)</span></p>
+        <p className="mb-4 text-sm text-ink-2">Add real photos and short videos: your products, shop, team, work in progress, happy customers. We use them in your posts and reels before making anything with AI, so your content looks like you. You can add more later.</p>
+        <AssetUploader assets={assets} labels={assetLabels} limits={assetLimits} />
       </div>
       <SubmitButton className="btn btn-primary px-6 py-3" pending="Saving">Save and continue</SubmitButton>
     </form>

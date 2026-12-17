@@ -7,7 +7,7 @@ import { requireCustomer, checkPassword, hashPassword, createSession } from "@/l
 import { enqueue } from "@/lib/jobs";
 import { remakeAllowance, remakePrice, startRemake, fulfilPaidRemake, setPendingNote, submitRound } from "@/lib/remakes";
 import { createOrder, razorpayLive, verifySignature } from "@/lib/razorpay";
-import { currentMonth, nextMonth } from "@/lib/format";
+import { firstPlanPeriod, isWeek, nextPeriod, planPeriodMode } from "@/lib/format";
 
 /** An approval that arrives after the planned time posts in about 10 minutes instead of never. */
 const catchUp = (slot: Date) => (slot.getTime() < Date.now() + 5 * 60_000 ? new Date(Date.now() + 10 * 60_000) : slot);
@@ -140,8 +140,10 @@ export async function postNow(fd: FormData) {
 export async function startNextMonth() {
   const { customer } = await requireCustomer();
   const plans = db.select().from(schema.contentPlans).where(eq(schema.contentPlans.customerId, customer.id)).all();
-  const latest = plans.map((p) => p.month).sort().at(-1) || currentMonth();
-  const month = plans.length ? nextMonth(latest) : currentMonth();
+  // continue in the current mode: weekly plans follow the latest week; a switch from months starts at the first open week
+  const weekly = planPeriodMode() === "week";
+  const latest = plans.map((p) => p.month).filter((m) => isWeek(m) === weekly).sort().at(-1);
+  const month = latest && latest >= firstPlanPeriod() ? nextPeriod(latest) : firstPlanPeriod();
   enqueue("plan_month", { customerId: customer.id, month }, { customerId: customer.id });
   redirect(`/app?month=${month}`);
 }

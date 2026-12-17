@@ -6,4 +6,5 @@ Write one finished single-image post for Instagram and Facebook from the brief. 
 - facebook_post: first line <= 80 chars, a relatable situation; conversational, slightly more context; one genuine question to invite comments or the CTA; 0-2 hashtags.
 - alt_text: describes the image for screen readers.
 - Never: invented facts, prices, discounts, testimonials, results, "guaranteed", engagement bait ("comment YES"), em dashes, emojis beyond 1 per caption.
+- CLIENT MEDIA: when the brief has client_media, the post uses that real photo. Write the caption and on_image_text about what it actually shows (see "shows"); never describe things that are not in it. image_prompt is then ignored, so keep it short.
 Return JSON: {"on_image_text","sub_text","image_prompt","instagram_caption","facebook_post","alt_text"}

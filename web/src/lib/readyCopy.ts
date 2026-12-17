@@ -52,7 +52,7 @@ export function ffmpegPath() {
 }
 
 /** Four frames from a video (20%, 40%, 60%, 85%) as JPEGs. */
-async function videoFrames(file: string): Promise<Buffer[]> {
+export async function videoFrames(file: string): Promise<Buffer[]> {
   const ff = ffmpegPath();
   const env = { ...process.env, LD_LIBRARY_PATH: path.dirname(ff) };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frames-"));

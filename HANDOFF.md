@@ -95,6 +95,15 @@ The owner's Windows PC has an older copy in `C:\content-auto\saas` (`run-brandmi
 
 ## Feature notes (by area)
 
+### Weekly plans + client photos/videos (Dec 2026)
+Plans are **weekly** by default (`PLAN_PERIOD=week`; `month` restores monthly). `content_plans.month` holds `2026-W52`
+for a week; a week gets its share of the monthly quota (`weeklyShare`), next week is planned from Thursday 7 AM IST.
+Clients upload photos/videos at onboarding (brand kit step) and in **Photos & videos** (`/app/brand/assets`,
+`/api/assets`, table `brand_assets`, 30 photos + 10 videos). Videos get a 1080x1920 clip (`prepare_asset`, no AI); an AI
+vision note per file (`describe_asset`, held while generation is paused). The planner puts `asset_ids` in briefs; posts
+then use the client photo instead of an AI image, reels use client photos/videos per scene. Trends for the planner can
+be written to kv `trends:<period>` or `trends:latest` (for the n8n trend scan, not built yet).
+
 ### Facebook / Instagram publishing
 Facebook native scheduling: approved image posts 15 min–28 days ahead become scheduled Page posts (visible in Business
 Suite → Scheduled); `publish_jobs` statuses `meta_scheduled`, `fired`, `cancelled`, `schedule_failed`. Instagram and
