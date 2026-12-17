@@ -9,7 +9,7 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
-  role: text("role").notNull().default("owner"), // owner | admin
+  role: text("role").notNull().default("owner"), // owner | admin | removed (former admin, Admin → Team)
   customerId: text("customer_id"),
   sessionVersion: integer("session_version").notNull().default(0), // bump to sign out every session
   createdAt: now("created_at"),

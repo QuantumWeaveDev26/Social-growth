@@ -3,7 +3,8 @@
 1. **Make the GitHub repo private again** (left public after the 14 Dec deploy). Owner action: GitHub → Settings →
    Danger Zone → Change visibility.
 2. **Admin access for the team.** Today there's one admin (`admin@brandmintai.io`). Build a small Admin → Settings →
-   **Team** page: add/remove admin logins per person (no shared password). Needs deploy approval.
+   **Team** page: add/remove admin logins per person (no shared password). Built at `/admin/team` (17 Dec, PR open);
+   needs review + deploy approval.
 3. **Generation paused** (`GENERATION_PAUSED=1`): decide when to resume; free signups now get a full plan, which costs
    AI credit once generation is on. Consider limits for free plans before resuming.
 4. **One-step client connect**: clients connect Page + Instagram + ad account once inside the app and access is granted

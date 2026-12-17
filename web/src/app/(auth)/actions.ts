@@ -42,7 +42,7 @@ export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
     return { error: "Too many attempts. Wait 15 minutes, or reset your password." };
   }
   const user = db.select().from(schema.users).where(eq(schema.users.email, email)).get();
-  if (!user || !(await checkPassword(password, user.passwordHash))) {
+  if (!user || user.role === "removed" || !(await checkPassword(password, user.passwordHash))) {
     keys.forEach(hit);
     return { error: "That email and password don’t match. Check both and try again." };
   }
@@ -65,7 +65,7 @@ export async function requestReset(_: ResetState, fd: FormData): Promise<ResetSt
   if (limited(`reset:${email}`, 3, 60 * 60_000)) return { sent: true };
   hit(`reset:${email}`);
   const user = db.select().from(schema.users).where(eq(schema.users.email, email)).get();
-  if (user) {
+  if (user && user.role !== "removed") {
     const token = crypto.randomBytes(32).toString("base64url");
     db.insert(schema.passwordResets).values({ userId: user.id, tokenHash: crypto.createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + 60 * 60_000) }).run();
     notify(null, {
@@ -86,7 +86,7 @@ export async function resetPassword(_: ResetState, fd: FormData): Promise<ResetS
     .where(and(eq(schema.passwordResets.tokenHash, hash), isNull(schema.passwordResets.usedAt), gt(schema.passwordResets.expiresAt, new Date()))).get();
   if (!row) return { error: "This reset link has expired or was already used. Ask for a new one." };
   const user = db.select().from(schema.users).where(eq(schema.users.id, row.userId)).get();
-  if (!user) return { error: "Account not found." };
+  if (!user || user.role === "removed") return { error: "Account not found." };
   db.update(schema.users).set({ passwordHash: await hashPassword(next), sessionVersion: user.sessionVersion + 1 }).where(eq(schema.users.id, user.id)).run();
   db.update(schema.passwordResets).set({ usedAt: new Date() }).where(eq(schema.passwordResets.id, row.id)).run();
   clear(`login:${user.email}`);

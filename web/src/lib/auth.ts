@@ -31,6 +31,7 @@ export async function currentUser() {
     const user = db.select().from(schema.users).where(eq(schema.users.id, String(payload.sub))).get();
     // a password change bumps sessionVersion and signs out every older session
     if (!user || (payload.sv ?? 0) !== user.sessionVersion) return null;
+    if (user.role === "removed") return null; // admin access taken away on Admin → Team
     return user;
   } catch {
     return null;
