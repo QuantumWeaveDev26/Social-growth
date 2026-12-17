@@ -8,3 +8,4 @@ out
 
 # per-render scratch files written by the app
 public/job
+public/samples

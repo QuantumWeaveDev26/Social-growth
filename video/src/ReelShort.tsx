@@ -4,6 +4,8 @@ import { Audio, Video } from "@remotion/media";
 import { loadFont } from "@remotion/fonts";
 import { createTikTokStyleCaptions } from "@remotion/captions";
 import type { Caption, TikTokPage } from "@remotion/captions";
+import { StyledReel } from "./edit-styles/StyledReel";
+import { EDIT_STYLES, type EditStyleName } from "./edit-styles";
 
 const FONT = "Poppins";
 [500, 700, 800].forEach((w) => loadFont({ family: FONT, url: staticFile(`fonts/poppins-latin-${w}-normal.woff2`), weight: String(w) }));
@@ -40,6 +42,12 @@ export type ReelShortProps = {
   cta?: string;
   /** Thin progress bar at the top (watch-through cue). Default true. */
   progressBar?: boolean;
+  /**
+   * Edit style. "studio" (default) is the look above; the others are full re-edits inspired by
+   * short-form motion-design reels: "mono" | "punch" | "kinetic" | "editorial" | "collage" (see edit-styles/index.ts).
+   * In beat text, wrap the keyword in *asterisks* to choose it, and use "a | b | c" for a list beat.
+   */
+  editStyle?: EditStyleName;
 };
 
 const ease = Easing.bezier(0.16, 1, 0.3, 1);
@@ -178,6 +186,13 @@ const EndCard: React.FC<{ accent: string; logo: string | null; businessName: str
 };
 
 export const ReelShort: React.FC<ReelShortProps> = (p) => {
+  const style = p.editStyle;
+  if (style && style !== "studio" && style in EDIT_STYLES) return <StyledReel {...p} editStyle={style} />;
+  // strip *keyword* markers, which only the edit styles use
+  return <StudioReel {...p} beats={p.beats.map((b) => ({ ...b, text: (b.text || "").replace(/\*/g, "") }))} />;
+};
+
+const StudioReel: React.FC<ReelShortProps> = (p) => {
   const { fps, durationInFrames } = useVideoConfig();
   const frame = useCurrentFrame();
   const look = p.look && LOOKS[p.look] ? p.look : "clean";
