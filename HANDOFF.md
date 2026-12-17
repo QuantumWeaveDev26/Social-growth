@@ -138,3 +138,5 @@ traffic, awareness. Client page also has a per-client **Job queue** (hold / run 
 ### Plans (seed.ts)
 Starter ₹9,750 · Growth ₹15,870 · Premium ₹24,950 (GST incl.): images + 30 s videos, 1/2/3 Meta campaigns, revision
 rounds. Currently free (payments off).
+
+- **Weekly trend scan (n8n).** Workflow "Weekly trend scan" runs Thursday 05:30 IST, reads `GET /api/trends` (header `x-qw-key` = `AI_GATEWAY_KEY`) for the week and client industries, researches trends with OpenAI web search, and posts notes back to `POST /api/trends`. The planner adds the client's industry notes plus general notes to the plan prompt (`src/lib/trends.ts`).
