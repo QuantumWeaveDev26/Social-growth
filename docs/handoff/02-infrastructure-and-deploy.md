@@ -20,7 +20,7 @@ connector shows no VPS, it is signed in to the wrong account.
 `AI_TEXT_MODEL`, `AI_PLAN_MODEL`, `AI_IMAGE_MODEL`, `TTS_VOICE_ID`, `TTS_MODEL`, `WORKER_CONCURRENCY`, `GENERATION_PAUSED`,
 `PAYMENTS_ENABLED`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `META_APP_ID`, `META_APP_SECRET`,
 `META_GRAPH_VERSION`, `META_LOGIN_CONFIG_ID`, `META_SYSTEM_USER_TOKEN`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,
-`FLOW_API_URL`, `FLOW_API_KEY`, `REEL_VIDEO`, `IMAGE_ENGINE`, `OPENAI_API_KEY`, `LEADS_OPENAI_MODEL`.
+`FLOW_API_URL`, `FLOW_API_KEY`, `REEL_VIDEO`, `REEL_MUSIC_DIR` (optional folder of music beds for reels), `IMAGE_ENGINE`, `OPENAI_API_KEY`, `LEADS_OPENAI_MODEL`.
 See `web/.env.example`. Flow and OpenAI keys can also be entered in Admin → Settings (encrypted in the DB, they win
 over env). As of 14 Dec the server env has **no** `FLOW_API_KEY`/`OPENAI_API_KEY` (they're in Admin → Settings if set),
 `GENERATION_PAUSED=1`, Razorpay **test** keys, and no `PAYMENTS_ENABLED`.

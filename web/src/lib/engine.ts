@@ -518,6 +518,11 @@ async function renderReel(o: {
   fs.copyFileSync(absPath(o.voice), path.join(jobPublic, "voice.mp3"));
   if (o.logo) fs.copyFileSync(o.logo, path.join(jobPublic, "logo.png"));
   const colours = JSON.parse(o.brand.brandColors || "[]") as string[];
+  // studio options: colour grade from the client's content style, optional music bed from REEL_MUSIC_DIR
+  const style = String((JSON.parse(o.brand.details || "{}") as Record<string, unknown>).style || "");
+  const look = ({ lively: "bold", bold: "bold", warm: "warm", premium: "cool" } as Record<string, string>)[style] || "clean";
+  const music = pickMusic(o.dir);
+  if (music) fs.copyFileSync(music, path.join(jobPublic, `music${path.extname(music)}`));
   const props = {
     audio: "job/voice.mp3",
     durationSec: words.length ? words[words.length - 1].end : 25,
@@ -527,6 +532,8 @@ async function renderReel(o: {
     cover: o.cover,
     accent: colours[0] || "#1F8A65",
     logo: o.logo ? "job/logo.png" : null,
+    look,
+    music: music ? `job/music${path.extname(music)}` : null,
   };
   const propsFile = path.join(jobPublic, "props.json");
   fs.writeFileSync(propsFile, JSON.stringify(props));
@@ -536,7 +543,31 @@ async function renderReel(o: {
   const args = ["remotion", "render", "ReelShort", outAbs, `--props=${propsFile}`, "--codec=h264", "--crf=20", "--x264-preset=veryfast"];
   if (process.env.REMOTION_BROWSER) args.push(`--browser-executable=${process.env.REMOTION_BROWSER}`);
   await run("npx", args, { cwd: videoDir, timeout: 15 * 60_000, maxBuffer: 20 * 1024 * 1024, shell: process.platform === "win32" });
+  await levelLoudness(outAbs);
   return outRel;
+}
+
+/** A music bed from REEL_MUSIC_DIR (mp3/m4a/wav), chosen by a stable hash of the item folder so a re-render keeps its track. */
+function pickMusic(seed: string): string | null {
+  const dir = process.env.REEL_MUSIC_DIR;
+  if (!dir || !fs.existsSync(dir)) return null;
+  const tracks = fs.readdirSync(dir).filter((f) => /\.(mp3|m4a|wav)$/i.test(f)).sort();
+  if (!tracks.length) return null;
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return path.join(dir, tracks[h % tracks.length]);
+}
+
+/** Bring the reel to Instagram's loudness (-14 LUFS, peaks under -1.5 dBTP); the picture is copied untouched. Best effort. */
+async function levelLoudness(file: string) {
+  const tmp = file.replace(/\.mp4$/, ".lvl.mp4");
+  try {
+    await run("ffmpeg", ["-v", "error", "-y", "-i", file, "-c:v", "copy", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp], { timeout: 5 * 60_000 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    console.warn("loudness levelling skipped:", (e as Error).message);
+  }
 }
 
 // ---------------------------------------------------------------- publishing
