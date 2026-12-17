@@ -82,4 +82,11 @@ function migrate(d: Database.Database) {
   d.exec(`create table if not exists workers (
     id text primary key not null, host text not null, concurrency integer not null,
     active integer not null default 0, started_at integer not null, beat_at integer not null)`);
+  // client photos and videos (onboarding + Brand → Photos & videos); the planner uses them before AI images
+  d.exec(`create table if not exists brand_assets (
+    id text primary key not null, customer_id text not null, kind text not null, path text not null,
+    clip_path text, thumb_path text, original_name text, label text not null default 'other', note text,
+    description text, tags text not null default '[]', duration_sec real, status text not null default 'new',
+    error text, used_count integer not null default 0, created_at integer not null default (unixepoch() * 1000))`);
+  d.exec(`create index if not exists brand_assets_customer on brand_assets (customer_id, status)`);
 }

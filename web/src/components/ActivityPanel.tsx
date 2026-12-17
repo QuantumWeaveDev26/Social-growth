@@ -8,7 +8,7 @@ const POST_STEPS = ["Writing the caption and copy", "Editing and checking the co
 const REEL_STEPS = ["Writing the caption and copy", "Editing and checking the copy", "Creating scene 1 of 4", "Creating scene 2 of 4", "Creating scene 3 of 4", "Creating scene 4 of 4", "Recording the voiceover", "Rendering the video"];
 const OTHER_STEPS: Record<string, string[]> = {
   brand_profile: ["Reading your website", "Writing the brand profile"],
-  plan_month: ["Choosing topics for the month"],
+  plan_month: ["Choosing topics"],
 };
 
 function stepIndex(j: ActivityJob) {

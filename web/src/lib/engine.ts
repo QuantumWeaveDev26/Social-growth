@@ -15,7 +15,8 @@ import { enqueue, type StepFn } from "./jobs";
 import { publishToMeta, platformsFor, MetaError, checkConnection, refreshInstagramToken, canScheduleOnFacebook, scheduleFacebookPost, facebookPostIsPublished, deleteFacebookPost, isPagePostId, FB_SCHEDULE_MIN_MS, FB_SCHEDULE_MAX_MS } from "./meta";
 import { seal, open as openSecret } from "./crypto";
 import { notify } from "./notify";
-import { monthLabel } from "./format";
+import { fmtDay, isWeek, periodLabel, weekIndex, weekMonday } from "./format";
+import { assetById, assetsForPlanning, markAssetUsed } from "./assets";
 import { videoFor, flowVideo, motionPrompt } from "./flow";
 import { knowledgeFor } from "./knowledge";
 
@@ -105,6 +106,40 @@ function slotsForMonth(month: string, count: number, times: string[], startFrom:
   return out;
 }
 
+/** IST days of an ISO week still open for posting (from tomorrow when the week has started). */
+function weekDays(week: string, now: Date) {
+  const mon = weekMonday(week);
+  const todayIst = new Date(now.getTime() + 5.5 * 3600e3);
+  const tomorrow = Date.UTC(todayIst.getUTCFullYear(), todayIst.getUTCMonth(), todayIst.getUTCDate() + 1);
+  const days: Date[] = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(mon.getTime() + i * 86400e3); if (d.getTime() >= tomorrow) days.push(d); }
+  return days;
+}
+
+function slotsForWeek(days: Date[], count: number, times: string[]) {
+  const out: Date[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = days[Math.floor((i * days.length) / count)] ?? days[days.length - 1];
+    const [hh, mm] = (times[i % times.length] || "10:00").split(":").map(Number);
+    out.push(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh - 5, mm - 30)));
+  }
+  return out;
+}
+
+/** This week's share of a monthly quota, spread so 12 months of weeks add up to 12 months of posts. */
+function weeklyShare(perMonth: number, week: string) {
+  const w = weekIndex(week);
+  const perYear = perMonth * 12;
+  return Math.floor((perYear * (w + 1)) / 52) - Math.floor((perYear * w) / 52);
+}
+
+/** Trending topics saved for the planner (n8n trend scan writes kv `trends:<period>` or `trends:latest`). */
+function trendsFor(period: string) {
+  const get = (k: string) => db.select().from(schema.kv).where(eq(schema.kv.key, k)).get()?.value || "";
+  return (get(`trends:${period}`) || get("trends:latest")).slice(0, 4000);
+}
+
+/** Plans one period of content: a calendar month ("2026-12") or an ISO week ("2026-W52"). */
 export async function planMonth(customerId: string, month: string, step: StepFn = () => {}) {
   const c = db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
   const sub = db.select().from(schema.subscriptions).where(eq(schema.subscriptions.customerId, customerId)).get();
@@ -112,6 +147,21 @@ export async function planMonth(customerId: string, month: string, step: StepFn 
   const plan = db.select().from(schema.plans).where(eq(schema.plans.id, sub.planId)).get()!;
   const profile = latestProfile(customerId);
   if (!profile) throw new Error("brand profile missing");
+  const weekly = isWeek(month);
+
+  // quota for this period
+  let posts = plan.posts, reels = plan.reels;
+  const days = weekly ? weekDays(month, new Date()) : [];
+  if (weekly) {
+    if (!days.length) throw new Error(`${periodLabel(month)} has already ended`);
+    posts = weeklyShare(plan.posts, month);
+    reels = weeklyShare(plan.reels, month);
+    if (days.length < 7) { // the rest of a week that has started
+      posts = Math.round((posts * days.length) / 7);
+      reels = Math.round((reels * days.length) / 7);
+    }
+    if (posts + reels === 0) posts = 1;
+  }
 
   let cp = db.select().from(schema.contentPlans).where(and(eq(schema.contentPlans.customerId, customerId), eq(schema.contentPlans.month, month))).get();
   if (!cp) cp = db.insert(schema.contentPlans).values({ customerId, month, status: "generating" }).returning().get();
@@ -125,31 +175,46 @@ export async function planMonth(customerId: string, month: string, step: StepFn 
     .map((r) => JSON.parse(r.brief).topic)
     .slice(-150);
 
-  const user = `${businessFacts(c)}\n\nMONTH: ${month}\nPOSTS: ${plan.posts}\nREELS: ${plan.reels}\nPILLARS: ${profile.pillars}\nPREVIOUS TOPICS (do not repeat):\n${prevTopics.join("\n") || "none"}`;
-  step("Choosing topics for the month");
-  const { data } = await chatJson<{ items: Array<Record<string, string>> }>(sys("month_plan", profile.profileMd), user, { model: process.env.AI_PLAN_MODEL });
+  const assets = assetsForPlanning(customerId);
+  const assetLines = assets.map((a) => `- ${a.id} | ${a.kind} | ${a.label} | used ${a.usedCount}x | ${a.description || a.note || "no description yet"}`);
+  const trends = trendsFor(month);
+  const periodLine = weekly
+    ? `WEEK: ${periodLabel(month)} (${month}); post on these days only: ${days.map((d) => fmtDay(new Date(d.getTime() + 6 * 3600e3))).join(", ")}`
+    : `MONTH: ${month}`;
+  const user = `${businessFacts(c)}\n\n${periodLine}\nPOSTS: ${posts}\nREELS: ${reels}\nPILLARS: ${profile.pillars}` +
+    `\nCLIENT PHOTOS AND VIDEOS (id | kind | label | times used | what it shows):\n${assetLines.join("\n") || "none"}` +
+    `\nTRENDING NOW (only use what fits this brand):\n${trends || "none supplied"}` +
+    `\nPREVIOUS TOPICS (do not repeat):\n${prevTopics.join("\n") || "none"}`;
+  step(weekly ? "Choosing topics for the week" : "Choosing topics for the month");
+  const { data } = await chatJson<{ items: Array<Record<string, unknown>> }>(sys("month_plan", profile.profileMd), user, { model: process.env.AI_PLAN_MODEL });
   // enforce the exact quota whatever the model returned
   const raw = data.items || [];
   const reelPool = raw.filter((i) => i.type === "reel");
   const postPool = raw.filter((i) => i.type !== "reel");
-  while (reelPool.length < plan.reels && postPool.length > plan.posts) reelPool.push({ ...postPool.pop()!, type: "reel" });
-  while (postPool.length < plan.posts && reelPool.length > plan.reels) postPool.push({ ...reelPool.pop()!, type: "post" });
-  const items = [...postPool.slice(0, plan.posts), ...reelPool.slice(0, plan.reels)];
+  while (reelPool.length < reels && postPool.length > posts) reelPool.push({ ...postPool.pop()!, type: "reel" });
+  while (postPool.length < posts && reelPool.length > reels) postPool.push({ ...reelPool.pop()!, type: "post" });
+  const items = [...postPool.slice(0, posts), ...reelPool.slice(0, reels)];
   const times = JSON.parse(c.postingTimes || '["10:00","18:30"]') as string[];
-  const slots = slotsForMonth(month, items.length, times, new Date());
-  // spread reels evenly through the month
-  const reels = items.filter((i) => i.type === "reel");
-  const posts = items.filter((i) => i.type !== "reel");
-  const ordered: Array<Record<string, string>> = [];
-  const every = Math.max(1, Math.floor(items.length / Math.max(1, reels.length)));
+  const slots = weekly ? slotsForWeek(days, items.length, times) : slotsForMonth(month, items.length, times, new Date());
+  // spread reels evenly through the period
+  const reelItems = items.filter((i) => i.type === "reel");
+  const postItems = items.filter((i) => i.type !== "reel");
+  const ordered: Array<Record<string, unknown>> = [];
+  const every = Math.max(1, Math.floor(items.length / Math.max(1, reelItems.length)));
   for (let i = 0, r = 0, p = 0; i < items.length; i++) {
-    if (r < reels.length && (i % every === every - 1 || p >= posts.length)) ordered.push(reels[r++]);
-    else ordered.push(posts[p++]);
+    if (r < reelItems.length && (i % every === every - 1 || p >= postItems.length)) ordered.push(reelItems[r++]);
+    else ordered.push(postItems[p++]);
   }
   ordered.forEach((it, i) => {
+    // keep only real asset ids of this client; give the writer what each one shows
+    const ids = (Array.isArray(it.asset_ids) ? it.asset_ids : it.asset_id ? [it.asset_id] : []).map((x) => assetById(customerId, x)).filter((a): a is NonNullable<typeof a> => !!a);
+    const media = (it.type === "reel" ? ids.slice(0, 4) : ids.filter((a) => a.kind === "image").slice(0, 1))
+      .map((a) => ({ id: a.id, kind: a.kind, shows: a.description || a.note || a.label }));
+    media.forEach((m) => markAssetUsed(m.id));
+    const brief = { ...it, asset_id: undefined, asset_ids: undefined, client_media: media.length ? media : undefined };
     const row = db
       .insert(schema.contentItems)
-      .values({ customerId, planId: cp!.id, type: it.type === "reel" ? "reel" : "post", slotAt: slots[i], pillar: it.pillar || "General", brief: JSON.stringify(it) })
+      .values({ customerId, planId: cp!.id, type: it.type === "reel" ? "reel" : "post", slotAt: slots[i], pillar: String(it.pillar || "General"), brief: JSON.stringify(brief) })
       .returning()
       .get();
     enqueue("generate_item", { itemId: row.id }, { customerId, runAt: new Date(Date.now() + i * 2000) });
@@ -315,12 +380,13 @@ function afterItemMade(itemId: string) {
   if (still > 0) return;
   const ready = db.select({ id: schema.contentItems.id }).from(schema.contentItems)
     .where(and(eq(schema.contentItems.planId, item.planId), eq(schema.contentItems.status, "awaiting_approval"))).all().length;
-  const month = plan ? monthLabel(plan.month) : "this month";
+  const month = plan ? (isWeek(plan.month) ? periodLabel(plan.month).replace(/^Week/, "week") : periodLabel(plan.month)) : "this month";
+  const span = plan && isWeek(plan.month) ? "week" : "month";
   notify(item.customerId, {
     kind: "month_ready", email: true, dedupeKey: `month_ready:${item.planId}`, link: plan ? `/app?month=${plan.month}&show=review` : "/app",
-    title: `Your ${month} posts are ready to review`,
-    body: `${ready} posts and reels for ${month} are on your proof sheet.\n\nTick the ones you like and leave a note on any you want changed. Nothing goes live until you approve it.`,
-    cta: "Review my month",
+    title: span === "week" ? `Your posts for the ${month} are ready to review` : `Your ${month} posts are ready to review`,
+    body: `${ready} posts and reels for ${span === "week" ? "the " : ""}${month} are on your proof sheet.\n\nTick the ones you like and leave a note on any you want changed. Nothing goes live until you approve it.`,
+    cta: `Review my ${span}`,
   });
 }
 
@@ -364,9 +430,21 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
   const logo = await brandLogo(item.customerId);
   const dir = `${item.customerId}/${item.planId}/${itemId}/v${item.revisionCount}`;
 
+  const brief = JSON.parse(item.brief) as { client_media?: Array<{ id: string; kind: string }> };
+  const media = (brief.client_media || []).map((m) => assetById(item.customerId, m.id));
+
   if (item.type === "post") {
-    step("Creating the image");
-    const img = await generateImage(String(copy.image_prompt), "4:5");
+    const own = media.find((a) => a?.kind === "image");
+    let img: { png: Buffer; costUsd: number };
+    if (own) {
+      // the client's own photo, cropped to 4:5: no AI image needed
+      step("Preparing your photo");
+      img = { png: await sharp(absPath(own.path)).resize({ width: 1080, height: 1350, fit: "cover", position: sharp.strategy.attention }).png().toBuffer(), costUsd: 0 };
+      copy.image_source = `client:${own.id}`;
+    } else {
+      step("Creating the image");
+      img = await generateImage(String(copy.image_prompt), "4:5");
+    }
     addCost(itemId, img.costUsd);
     step("Adding the logo");
     saveFile(`${dir}/post-raw.png`, img.png); // the clean image, so the logo can be re-stamped later at no AI cost
@@ -386,7 +464,19 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
   // one at a time: Flow runs one job at a time anyway, and each image gets its own wait limit
   const imgs: Awaited<ReturnType<typeof generateImage>>[] = [];
   const engines: string[] = [];
+  const clientClip: (string | null)[] = scenes.map(() => null);
+  const clientClipSec: (number | null)[] = scenes.map(() => null);
   for (const [i, sc] of scenes.entries()) {
+    const own = media[i];
+    if (own) {
+      // the client's own photo or video for this scene
+      step(`Using your ${own.kind === "video" ? "video" : "photo"} for scene ${i + 1}`);
+      const still = own.kind === "video" ? path.posix.join(path.posix.dirname(own.path), "frame.jpg") : own.path;
+      imgs.push({ png: await sharp(absPath(still)).resize({ width: 1080, height: 1920, fit: "cover", position: sharp.strategy.attention }).png().toBuffer(), costUsd: 0, engine: "client" });
+      engines.push(`client:${own.id}`);
+      if (own.kind === "video" && own.clipPath) { clientClip[i] = own.clipPath; clientClipSec[i] = own.durationSec || null; }
+      continue;
+    }
     step(`Creating scene image ${i + 1} of ${scenes.length}`);
     const t0 = Date.now();
     const img = await generateImage(
@@ -399,7 +489,7 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
   }
   copy.image_engines = engines;
   const scenePaths = imgs.map((img, i) => { addCost(itemId, img.costUsd); return saveFile(`${dir}/scene${i + 1}.png`, img.png); });
-  const clipPaths: (string | null)[] = scenePaths.map(() => null);
+  const clipPaths: (string | null)[] = [...clientClip];
   step("Recording the voiceover");
   const script = String(copy.vo_script || "");
   let tts = await textToSpeech(script);
@@ -418,6 +508,7 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
     const report = () => step(`Filming ${scenePaths.length} scenes in Google Flow (${done.filter(Boolean).length} done, ${Math.max(...waited)}s)`);
     report();
     await Promise.all(scenePaths.map(async (sp, i) => {
+      if (media[i]) { done[i] = true; return; } // the client's own photo or video: no AI clip
       try {
         const v = await flowVideo(absPath(sp), motionPrompt(String(scenes[i].visual_prompt || ""), String(scenes[i].motion || "")), {
           onWait: (sec) => { waited[i] = sec; report(); },
@@ -434,7 +525,7 @@ async function makeItem(itemId: string, step: StepFn = () => {}) {
   let mp4: string | null = null;
   try {
     step("Rendering the video");
-    mp4 = await renderReel({ dir, scenePaths, clipPaths, voice, alignment: tts.alignment, scenes, cover: String(copy.cover_text || ""), brand: c, logo });
+    mp4 = await renderReel({ dir, scenePaths, clipPaths, clipSecs: clientClipSec, voice, alignment: tts.alignment, scenes, cover: String(copy.cover_text || ""), brand: c, logo });
   } catch (e) {
     copy.render_error = String(e).slice(0, 400);
   }
@@ -499,22 +590,25 @@ export function sceneTiming(scenes: Array<Record<string, string>>, alignment: Al
 }
 
 async function renderReel(o: {
-  dir: string; scenePaths: string[]; clipPaths?: (string | null)[]; voice: string; alignment: Alignment; scenes: Array<Record<string, string>>;
+  dir: string; scenePaths: string[]; clipPaths?: (string | null)[]; clipSecs?: (number | null)[]; voice: string; alignment: Alignment; scenes: Array<Record<string, string>>;
   cover: string; brand: typeof schema.customers.$inferSelect; logo: string | null;
 }) {
   const videoDir = process.env.VIDEO_DIR || path.resolve(process.cwd(), "../video");
   const words = wordsFromAlignment(o.alignment);
   const t = sceneTiming(o.scenes, o.alignment);
+  const sceneLen = (i: number) => (i < o.scenes.length - 1 ? t.starts[i + 1] : t.end) - t.starts[i];
+  // a client video shorter than its scene would end early: show its still frame instead
+  const clipOk = o.scenes.map((_, i) => !!o.clipPaths?.[i] && (o.clipSecs?.[i] == null || (o.clipSecs[i] as number) >= sceneLen(i) * MIN_PLAYBACK));
   const beats = o.scenes.map((s, i) => ({
     startSec: t.starts[i], text: String(s.on_screen_text || ""), image: `job/scene${i + 1}.png`,
-    video: o.clipPaths?.[i] ? `job/scene${i + 1}.mp4` : null, clipSec: t.clipSec[i],
+    video: clipOk[i] ? `job/scene${i + 1}.mp4` : null, clipSec: o.clipSecs?.[i] ?? t.clipSec[i],
   }));
   // stage assets into the Remotion public folder
   const jobPublic = path.join(videoDir, "public", "job");
   fs.rmSync(jobPublic, { recursive: true, force: true });
   fs.mkdirSync(jobPublic, { recursive: true });
   o.scenePaths.forEach((p, i) => fs.copyFileSync(absPath(p), path.join(jobPublic, `scene${i + 1}.png`)));
-  o.clipPaths?.forEach((p, i) => { if (p) fs.copyFileSync(absPath(p), path.join(jobPublic, `scene${i + 1}.mp4`)); });
+  o.clipPaths?.forEach((p, i) => { if (p && clipOk[i]) fs.copyFileSync(absPath(p), path.join(jobPublic, `scene${i + 1}.mp4`)); });
   fs.copyFileSync(absPath(o.voice), path.join(jobPublic, "voice.mp3"));
   if (o.logo) fs.copyFileSync(o.logo, path.join(jobPublic, "logo.png"));
   const colours = JSON.parse(o.brand.brandColors || "[]") as string[];

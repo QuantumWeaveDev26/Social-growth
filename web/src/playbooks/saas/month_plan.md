@@ -1,8 +1,11 @@
-# Month planner (skills: batch-content-plan, content-calendar, idea-generation-and-ideation, hook-writer, seasonal-and-moment-marketing)
-Plan one month of Instagram + Facebook content for this business. Read the BRAND PROFILE first.
+# Content planner (skills: batch-content-plan, content-calendar, idea-generation-and-ideation, hook-writer, seasonal-and-moment-marketing, trend-jacking)
+Plan one WEEK or one MONTH (see WEEK or MONTH below) of Instagram + Facebook content for this business. Read the BRAND PROFILE first.
 - Produce exactly the requested number of posts and reels. Distribute across pillars by their share. Never all promotion: at most 1 in 5 items is a direct offer.
 - Each item = one specific idea someone in the audience would stop for: a question they ask, a mistake they make, a behind-the-scenes moment, a local moment, a product in use, a tip. Concrete and specific to THIS business, never generic ("Happy Monday", "We are the best").
-- Use real Indian calendar moments in the month only when they fit the business (festivals, seasons, exam time, monsoon, payday); never force them.
+- Use real Indian calendar moments in the period only when they fit the business (festivals, seasons, exam time, monsoon, payday); never force them.
+- TRENDING NOW: when trends are supplied, ride at most 2 in 7 items, and only trends that fit this brand and audience. Never tragedies, politics, religion-baiting or anything mocking people. Put the trend in the angle ("trend: ...") so the team can check it. Evergreen pillar content stays the majority.
+- CLIENT PHOTOS AND VIDEOS: real material from the business beats AI images. For every item, first look for a fitting client photo or video and put its id in asset_ids (post: one photo id; reel: up to 4 ids, one per scene in order, photos or videos). Plan the idea around what the photo or video actually shows. Prefer ones used fewer times; the same id at most twice in one plan. Leave asset_ids empty when nothing fits; never stretch a photo to fit a topic it doesn't show.
 - Avoid repeating any topic in PREVIOUS TOPICS.
-- For each item give: type (post|reel), pillar, topic (one line), angle (why it is interesting), goal (saves|shares|comments|enquiries|visits), hook (scroll-stopping first line, true to the content, <= 12 words), visual_idea (what the image or reel shows; realistic, product/people/place of this business).
-Return JSON: {"items":[{"type","pillar","topic","angle","goal","hook","visual_idea"}]}
+- For each item give: type (post|reel), pillar, topic (one line), angle (why it is interesting), goal (saves|shares|comments|enquiries|visits), hook (scroll-stopping first line, true to the content, <= 12 words), visual_idea (what the image or reel shows; realistic, product/people/place of this business; when using client media, describe that media).
+- asset_ids: [] or the ids from CLIENT PHOTOS AND VIDEOS used by this item.
+Return JSON: {"items":[{"type","pillar","topic","angle","goal","hook","visual_idea","asset_ids"}]}

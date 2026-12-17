@@ -1,4 +1,4 @@
-import { monthLabel } from "@/lib/format";
+import { periodShort } from "@/lib/format";
 import type { ClientRow, Issue } from "@/lib/adminData";
 
 export function IssueChips({ issues }: { issues: Issue[] }) {
@@ -29,7 +29,7 @@ export function MonthBar({ m, quota }: { m: ClientRow["month"]; quota: number | 
         {parts.map((p) => p.n > 0 && <span key={p.label} className={p.cls} style={{ width: `${(p.n / total) * 100}%` }} />)}
       </div>
       <p className="tnum mt-1 text-xs text-ink-3">
-        {m.label && <span className="font-semibold text-ink-2">{monthLabel(m.label).split(" ")[0].slice(0, 3)}: </span>}{m.posted} posted · {m.scheduled} sched · {m.review} to approve{quota ? ` · of ${quota}` : ""}
+        {m.label && <span className="font-semibold text-ink-2">{periodShort(m.label)}: </span>}{m.posted} posted · {m.scheduled} sched · {m.review} to approve{quota ? ` · of ${quota}` : ""}
       </p>
     </div>
   );

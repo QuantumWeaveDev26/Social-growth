@@ -80,7 +80,7 @@ export async function adminPlanMonth(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get("customerId"));
   const month = String(fd.get("month"));
-  if (!/^\d{4}-\d{2}$/.test(month)) return;
+  if (!/^\d{4}-(\d{2}|W\d{2})$/.test(month)) return;
   enqueue("plan_month", { customerId: id, month }, { customerId: id });
   back(id);
 }

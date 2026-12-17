@@ -159,7 +159,7 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
 }
 
 const JOB_LABEL: Record<string, string> = {
-  generate_item: "Make post/reel", plan_month: "Plan month", brand_profile: "Brand profile", trial_setup: "Trial setup", find_leads: "Find leads",
+  generate_item: "Make post/reel", plan_month: "Plan content", prepare_asset: "Prepare video", describe_asset: "Describe photo/video", brand_profile: "Brand profile", trial_setup: "Trial setup", find_leads: "Find leads",
   campaign_draft: "Draft campaign", campaign_create: "Create campaign in Meta", campaign_live: "Campaign go live", campaign_sync: "Campaign sync",
   ready_remake: "Remake", redo_image: "Redo image", send_email: "Email", veo_test: "Test clip",
 };

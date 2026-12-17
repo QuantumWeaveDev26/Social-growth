@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { planContents } from "@/lib/plans";
-import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target, Megaphone } from "lucide-react";
+import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target, Megaphone, Images } from "lucide-react";
 import { unreadCount } from "@/lib/notify";
 import { daysLeft } from "@/lib/billing";
 import { ActivityPill } from "@/components/ActivityPanel";
@@ -39,7 +39,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {(trial || leadCount > 0) && <NavLink href="/app/leads" icon={<Target className="size-[18px]" aria-hidden />}>Leads</NavLink>}
         <NavLink href="/app/activity" icon={<Activity className="size-[18px]" aria-hidden />}>Activity</NavLink>
         <NavLink href="/app/notifications" icon={<Bell className="size-[18px]" aria-hidden />} badge={unread}>Notifications</NavLink>
-        <NavLink href="/app/brand" icon={<Fingerprint className="size-[18px]" aria-hidden />}>Brand profile</NavLink>
+        <NavLink href="/app/brand" exact icon={<Fingerprint className="size-[18px]" aria-hidden />}>Brand profile</NavLink>
+        <NavLink href="/app/brand/assets" icon={<Images className="size-[18px]" aria-hidden />}>Photos & videos</NavLink>
         <NavLink href="/app/business" icon={<Store className="size-[18px]" aria-hidden />}>Business details</NavLink>
         <NavLink href="/app/settings" icon={<Settings2 className="size-[18px]" aria-hidden />}>Connections</NavLink>
         {!managed && <NavLink href="/app/billing" icon={<Receipt className="size-[18px]" aria-hidden />}>Billing</NavLink>}

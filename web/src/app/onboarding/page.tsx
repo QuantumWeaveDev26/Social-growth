@@ -11,6 +11,7 @@ import { mediaUrl } from "@/lib/storage";
 import { generationHeldFor } from "@/lib/jobs";
 import { PlanStep, BusinessStep, BrandKitStep, ProfileStep } from "./Steps";
 import { afterMeta } from "./actions";
+import { ASSET_LABELS, ASSET_LIMITS, assetViews } from "@/lib/assets";
 
 export const metadata = { title: "Set up your studio" };
 export const dynamic = "force-dynamic";
@@ -70,6 +71,9 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
               logo={mediaUrl(customer.logoPath)}
               colours={JSON.parse(customer.brandColors || '["#1F9D74"]')}
               times={JSON.parse(customer.postingTimes || '["10:00","18:30"]')}
+              assets={assetViews(customer.id)}
+              assetLabels={ASSET_LABELS}
+              assetLimits={{ image: ASSET_LIMITS.image, video: ASSET_LIMITS.video }}
             />
           )}
           {step === 4 && (

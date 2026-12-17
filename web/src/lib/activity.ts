@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { monthLabel } from "./format";
+import { periodLabel } from "./format";
 import { generationPaused } from "./jobs";
 
 export type ActivityJob = {
@@ -61,7 +61,7 @@ export function getActivity(customerId?: string): Activity {
     const it = j.type === "generate_item" ? item(p.itemId) : null;
     const title =
       j.type === "brand_profile" ? "Brand profile"
-      : j.type === "plan_month" ? `Planning ${p.month ? monthLabel(p.month) : "the month"}`
+      : j.type === "plan_month" ? `Planning ${p.month ? periodLabel(p.month) : "content"}`
       : it ? `${it.type === "reel" ? "Reel" : "Post"}: ${it.title}` : "Post";
     const start = j.startedAt?.getTime() ?? null;
     const end = j.finishedAt?.getTime() ?? null;

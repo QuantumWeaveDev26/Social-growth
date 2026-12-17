@@ -8,7 +8,7 @@ import { ApproveMark } from "@/components/ui";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { SubmitButton } from "@/components/SubmitButton";
 import { mediaUrl } from "@/lib/storage";
-import { fmtTime, monthLabel } from "@/lib/format";
+import { fmtTime, isWeek, periodLabel, periodShort, planPeriodMode } from "@/lib/format";
 import { approveAllReady, startNextMonth, submitRevisionRound } from "./actions";
 import { pendingNotes, remakeAllowance } from "@/lib/remakes";
 
@@ -36,21 +36,23 @@ export default async function ProofSheet({ searchParams }: { searchParams: Promi
   const failedPlan = db.select().from(schema.jobs)
     .where(and(eq(schema.jobs.customerId, customer.id), eq(schema.jobs.type, "plan_month"), eq(schema.jobs.status, "failed"))).orderBy(desc(schema.jobs.createdAt)).get();
   const plan = plans.find((p) => p.month === sp.month) ?? plans.at(-1);
+  const span = plan ? (isWeek(plan.month) ? "week" : "month") : planPeriodMode();
+  const nextSpan = planPeriodMode();
 
   if (!plan) {
     return (
       <main className="px-4 sm:px-8 lg:px-12 py-8 lg:py-12">
         <AutoRefresh active={!!planJob} />
-        <h1 className="font-display text-[2.2rem] tracking-[-0.03em]" style={{ fontWeight: 800 }}>{planJob ? "Planning your month" : "Your proof sheet is empty"}</h1>
+        <h1 className="font-display text-[2.2rem] tracking-[-0.03em]" style={{ fontWeight: 800 }}>{planJob ? `Planning your ${span}` : "Your proof sheet is empty"}</h1>
         {planJob ? (
           <>
-            <p className="mt-3 max-w-[60ch] text-ink-2">We’re choosing topics from your brand profile and spacing them across the month. Frames will appear here as each post is made, usually within a few minutes.</p>
+            <p className="mt-3 max-w-[60ch] text-ink-2">We’re choosing topics from your brand profile and spacing them across the {span}. Frames will appear here as each post is made, usually within a few minutes.</p>
             <div className="mt-10 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">{Array.from({ length: 12 }).map((_, i) => <div key={i} className="developing aspect-[4/5] rounded-[8px]" />)}</div>
           </>
         ) : (
           <>
-            <p className="mt-3 max-w-[60ch] text-ink-2">{failedPlan ? `The last plan didn’t finish: ${failedPlan.error?.slice(0, 140)}. Try again.` : "Start a month and we’ll fill this sheet with posts and reels for you to approve."}</p>
-            <form action={startNextMonth} className="mt-6"><SubmitButton pending="Starting">Plan my month</SubmitButton></form>
+            <p className="mt-3 max-w-[60ch] text-ink-2">{failedPlan ? `The last plan didn’t finish: ${failedPlan.error?.slice(0, 140)}. Try again.` : `Start a ${span} and we’ll fill this sheet with posts and reels for you to approve.`}</p>
+            <form action={startNextMonth} className="mt-6"><SubmitButton pending="Starting">Plan my {span}</SubmitButton></form>
           </>
         )}
       </main>
@@ -84,11 +86,11 @@ export default async function ProofSheet({ searchParams }: { searchParams: Promi
       <header className="flex flex-wrap items-end justify-between gap-4 border-b lg:gap-8 border-line pb-6">
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-[1.85rem] sm:text-[2.3rem] leading-none tracking-[-0.03em]" style={{ fontWeight: 800 }}>{monthLabel(plan.month)}</h1>
+            <h1 className="font-display text-[1.85rem] sm:text-[2.3rem] leading-none tracking-[-0.03em]" style={{ fontWeight: 800 }}>{periodLabel(plan.month)}</h1>
             {plans.length > 1 && (
-              <nav className="flex gap-1 text-sm" aria-label="Month">
-                {plans.map((p) => (
-                  <Link key={p.id} href={`/app?month=${p.month}`} className={`rounded-full px-2.5 py-1 ${p.id === plan.id ? "bg-ink text-white" : "text-ink-2 hover:bg-white"}`}>{monthLabel(p.month).split(" ")[0].slice(0, 3)}</Link>
+              <nav className="flex flex-wrap gap-1 text-sm" aria-label="Plans">
+                {plans.slice(-8).map((p) => (
+                  <Link key={p.id} href={`/app?month=${p.month}`} className={`rounded-full px-2.5 py-1 ${p.id === plan.id ? "bg-ink text-white" : "text-ink-2 hover:bg-white"}`}>{periodShort(p.month)}</Link>
                 ))}
               </nav>
             )}
@@ -105,7 +107,7 @@ export default async function ProofSheet({ searchParams }: { searchParams: Promi
             </form>
           )}
           {counts.making === 0 && counts.review === 0 && (
-            <form action={startNextMonth}><SubmitButton className="btn btn-ghost" pending="Starting">Plan next month</SubmitButton></form>
+            <form action={startNextMonth}><SubmitButton className="btn btn-ghost" pending="Starting">Plan next {nextSpan}</SubmitButton></form>
           )}
         </div>
       </header>
@@ -134,7 +136,7 @@ export default async function ProofSheet({ searchParams }: { searchParams: Promi
 
       {sp.welcome && counts.review === 0 && (
         <p className="mt-6 rounded-[12px] bg-mint-wash px-5 py-4 text-[0.95rem] text-mint-deep">
-          Your month is being made. Each frame develops here as it’s ready. You can leave this page; we keep working.
+          Your {span} is being made. Each frame develops here as it’s ready. You can leave this page; we keep working.
         </p>
       )}
 

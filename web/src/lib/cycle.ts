@@ -1,7 +1,7 @@
 /**
  * Daily housekeeping, run by the worker:
  *  - billing: demo plans auto-renew; paid plans get a renewal reminder, then lapse to past_due
- *  - next month: plan it ~10 days before the month ends for active subscriptions
+ *  - next period: next week from Thursday (weekly mode, default) or next month ~10 days before it (PLAN_PERIOD=month)
  *  - approvals digest: one email a day when posts in the next 3 days still need an OK
  *  - backups: nightly SQLite snapshot, keep 7
  */
@@ -12,7 +12,7 @@ import { db, schema, sqlite } from "@/db";
 import { enqueue } from "./jobs";
 import { notify } from "./notify";
 import { applyPayment, daysLeft } from "./billing";
-import { currentMonth, monthLabel, nextMonth, fmtDateTime } from "./format";
+import { currentMonth, currentWeek, nextMonth, nextWeek, periodLabel, planPeriodMode, fmtDateTime } from "./format";
 
 const ist = () => new Date(Date.now() + 5.5 * 3600e3);
 const today = () => ist().toISOString().slice(0, 10);
@@ -88,11 +88,18 @@ export function billing() {
   return { renewed, reminded, lapsed };
 }
 
+/** Weekly mode (default): from Thursday 7 AM IST, plan next week so clients have the weekend to approve. Monthly mode: ~10 days before month end. */
 export function planNextMonths() {
   const now = ist();
-  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  if (daysInMonth - now.getUTCDate() > 10) return { planned: 0, reason: "too early in the month" };
-  const target = nextMonth(currentMonth());
+  let target: string;
+  if (planPeriodMode() === "week") {
+    if ((now.getUTCDay() || 7) < 4) return { planned: 0, reason: "next week is planned from Thursday" };
+    target = nextWeek(currentWeek());
+  } else {
+    const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+    if (daysInMonth - now.getUTCDate() > 10) return { planned: 0, reason: "too early in the month" };
+    target = nextMonth(currentMonth());
+  }
   const customers = db.select().from(schema.customers).where(eq(schema.customers.status, "active")).all();
   let planned = 0;
   for (const c of customers) {
@@ -104,7 +111,7 @@ export function planNextMonths() {
     enqueue("plan_month", { customerId: c.id, month: target }, { customerId: c.id });
     planned++;
   }
-  return { planned, month: monthLabel(target) };
+  return { planned, period: periodLabel(target) };
 }
 
 export function approvalsDigest() {

@@ -20,4 +20,5 @@ WATCH: win the first 3 seconds (striking first frame + on-screen hook + first sp
 - cover_text: <= 5 words for the reel cover.
 - instagram_caption and facebook_post as in the post rules (first line hooks, one CTA, 3-5 hashtags on IG, 0-2 on FB).
 - Never invent facts, results, prices or testimonials.
+- CLIENT MEDIA: when the brief has client_media, scene 1 uses client_media[0], scene 2 uses client_media[1], and so on. For those scenes the picture is fixed: write on_screen_text and spoken lines that match what it shows, and set visual_prompt to a one-line description of it (no AI image is made). Scenes without client media are made with AI as usual and must look like the same business.
 Return JSON: {"scenes":[...4],"vo_script","cover_text","instagram_caption","facebook_post"}
