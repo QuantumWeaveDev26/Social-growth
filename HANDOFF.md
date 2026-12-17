@@ -64,7 +64,8 @@ Dockerfile, docker-compose.yml, docker/entrypoint.sh   production image (web + w
   until this is lifted.
 - **Admin login:** `admin@brandmintai.io` + `ADMIN_PASSWORD` from the server env (only used when that admin row was first
   created). The owner was locked out on 14 Dec ("Too many attempts" = in-memory rate limit, cleared by a restart).
-  There is no "Team" screen yet: every extra admin needs a manual DB insert or a new ADMIN_EMAIL + restart.
+  Admin → Team (PR on branch `claude/project-thread-jtgtcw`, not deployed yet) adds/removes admin logins per person;
+  removed admins get `role = 'removed'` and are signed out.
 - **Meta:** App Review for the posting permissions was **approved** (Dec 2026). Ads (`ads_management`) review not done yet.
 - **Repo visibility:** the owner keeps it public during deploys (Hostinger clones it without credentials) and private
   otherwise. It was left **public** after the 14 Dec deploy — the owner must switch it back (this environment can't).
