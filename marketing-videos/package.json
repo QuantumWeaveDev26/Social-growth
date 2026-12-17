@@ -1,0 +1,31 @@
+{
+  "name": "enquiries-ad",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render EnquiriesAd916 out/stop-losing-enquiries-9x16.mp4 --crf 18",
+    "render:45": "remotion render EnquiriesAd45 out/stop-losing-enquiries-4x5.mp4 --crf 18",
+    "render:all": "npm run render && npm run render:45",
+    "render:15": "remotion render Enquiries15s916 out/stop-losing-enquiries-15s-9x16.mp4 --crf 18",
+    "render:15:45": "remotion render Enquiries15s45 out/stop-losing-enquiries-15s-4x5.mp4 --crf 18",
+    "render:pendulum": "remotion render Pendulum916 out/brandmint-done-pendulum-9x16.mp4 --crf 18",
+    "render:pendulum:45": "remotion render Pendulum45 out/brandmint-done-pendulum-4x5.mp4 --crf 18",
+    "render:sports": "remotion render Sports916 out/brandmint-sports-academy-9x16.mp4 --crf 18",
+    "render:sports:45": "remotion render Sports45 out/brandmint-sports-academy-4x5.mp4 --crf 18"
+  },
+  "dependencies": {
+    "@fontsource/baloo-tamma-2": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@fontsource/noto-sans-kannada": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "5.3.1",
+    "@remotion/cli": "4.0.542",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.542"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "typescript": "5.6.3"
+  }
+}
