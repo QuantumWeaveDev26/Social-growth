@@ -613,7 +613,8 @@ async function renderReel(o: {
   if (o.logo) fs.copyFileSync(o.logo, path.join(jobPublic, "logo.png"));
   const colours = JSON.parse(o.brand.brandColors || "[]") as string[];
   // studio options: colour grade from the client's content style, optional music bed from REEL_MUSIC_DIR
-  const style = String((JSON.parse(o.brand.details || "{}") as Record<string, unknown>).style || "");
+  const details = JSON.parse(o.brand.details || "{}") as Record<string, unknown>;
+  const style = String(details.style || "");
   const look = ({ lively: "bold", bold: "bold", warm: "warm", premium: "cool" } as Record<string, string>)[style] || "clean";
   const music = pickMusic(o.dir);
   if (music) fs.copyFileSync(music, path.join(jobPublic, `music${path.extname(music)}`));
@@ -628,6 +629,7 @@ async function renderReel(o: {
     logo: o.logo ? "job/logo.png" : null,
     look,
     music: music ? `job/music${path.extname(music)}` : null,
+    editStyle: pickEditStyle(String(details.reelStyle || process.env.REEL_EDIT_STYLE || "studio"), o.dir),
   };
   const propsFile = path.join(jobPublic, "props.json");
   fs.writeFileSync(propsFile, JSON.stringify(props));
@@ -639,6 +641,17 @@ async function renderReel(o: {
   await run("npx", args, { cwd: videoDir, timeout: 15 * 60_000, maxBuffer: 20 * 1024 * 1024, shell: process.platform === "win32" });
   await levelLoudness(outAbs);
   return outRel;
+}
+
+/** Reel edit style (video/src/edit-styles): a client's details.reelStyle, else REEL_EDIT_STYLE, else "studio". "mix" picks one per reel. */
+const EDIT_STYLES = ["studio", "mono", "punch", "kinetic", "editorial", "collage"];
+function pickEditStyle(wanted: string, seed: string): string {
+  if (wanted === "mix") {
+    let h = 0;
+    for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return EDIT_STYLES[1 + (h % (EDIT_STYLES.length - 1))];
+  }
+  return EDIT_STYLES.includes(wanted) ? wanted : "studio";
 }
 
 /** A music bed from REEL_MUSIC_DIR (mp3/m4a/wav), chosen by a stable hash of the item folder so a re-render keeps its track. */
