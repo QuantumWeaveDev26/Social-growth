@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -7,8 +8,9 @@ import { fmtDateTime, inr, monthLabel, currentMonth } from "@/lib/format";
 import { adsReady } from "@/lib/metaAds";
 import { adAccountOf, campaignAllowance, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
 import { approvalValid, needsBuild } from "@/lib/campaignApproval";
+import { AdAccountBox } from "./AdAccountBox";
 import {
-  adminSetAdAccount, adminDraftCampaign, adminSaveCampaign, adminSaveAd, adminAddContentAd, adminUploadAds, adminSendCampaignToClient,
+  adminDraftCampaign, adminSaveCampaign, adminSaveAd, adminAddContentAd, adminUploadAds, adminSendCampaignToClient,
   adminMarkClientApproved, adminCreateInMeta, adminGoLive, adminPauseCampaign, adminSyncCampaign, adminDeleteCampaign,
   adminHoldJob, adminRunJobNow, adminCancelJob, adminHoldAllJobs,
 } from "./campaigns";
@@ -52,14 +54,14 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
         </form>
       </div>
 
-      <div className="mt-4 grid gap-3 rounded-[12px] bg-white p-4 text-sm ring-1 ring-line md:grid-cols-3">
-        <form action={adminSetAdAccount} className="flex items-end gap-2"><Hidden />
-          <div className="grow"><label className="label" htmlFor="act">Client ad account ID</label>
-            <input id="act" name="adAccountId" defaultValue={adAccount || ""} placeholder="act_1234567890" className="field w-full py-1.5" /></div>
-          <SubmitButton className="btn btn-ghost" pending="Saving">Save</SubmitButton>
-        </form>
-        <p className="self-end text-ink-2">Page: {conn?.pageName ? `${conn.pageName}${conn.igUsername ? ` · @${conn.igUsername}` : " (no Instagram linked)"}` : <span className="text-red-700">not connected</span>}</p>
-        <p className="self-end text-ink-2">Meta ads token: {adsReady() ? "set" : <span className="text-red-700">missing (Admin → Settings)</span>}{adAccount ? "" : <span className="text-red-700"> · add the ad account</span>}</p>
+      <div className="mt-4 rounded-[12px] bg-white p-4 text-sm ring-1 ring-line">
+        <Suspense fallback={<p className="text-ink-2">Looking for this client’s ad account…</p>}>
+          <AdAccountBox customerId={customerId} />
+        </Suspense>
+        <p className="mt-3 border-t border-line pt-3 text-ink-2">
+          Page: {conn?.pageName ? `${conn.pageName}${conn.igUsername ? ` · @${conn.igUsername}` : " (no Instagram linked)"}` : <span className="text-red-700">not connected</span>}
+          {" · "}Meta ads token: {adsReady() ? "set" : <span className="text-red-700">missing (Admin → Settings)</span>}
+        </p>
       </div>
 
       {!camps.length && <p className="mt-4 text-sm text-ink-2">No campaigns yet.</p>}

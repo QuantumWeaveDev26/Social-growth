@@ -1,12 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { enqueue } from "@/lib/jobs";
 import { notify } from "@/lib/notify";
 import { saveFile } from "@/lib/storage";
-import { setAdAccount, startDraft, type Spec } from "@/lib/campaigns";
+import { adAccountOf, setAdAccount, startDraft, type Spec } from "@/lib/campaigns";
+import { adAccountUsers } from "@/lib/adAccounts";
 import { approvalValid, approvedSpec, dropStaleApproval } from "@/lib/campaignApproval";
 
 const LOCKED = ["drafting", "creating", "live"]; // no edits while the AI or Meta is working on it, or while it runs
@@ -21,12 +22,25 @@ function own(fd: FormData) {
 const touch = (id: string, v: Partial<typeof schema.campaigns.$inferInsert>) =>
   db.update(schema.campaigns).set({ ...v, updatedAt: new Date() }).where(eq(schema.campaigns.id, id)).run();
 
-export async function adminSetAdAccount(fd: FormData) {
+export type AdAccountState = { ok: boolean; msg: string; confirm?: string } | null;
+
+/** Saves the ad account a person picked or typed. An account another client already uses needs a second, explicit yes. */
+export async function adminSetAdAccount(_: AdAccountState, fd: FormData): Promise<AdAccountState> {
   await requireAdmin();
   const customerId = str(fd, "customerId");
-  const v = str(fd, "adAccountId").replace(/^act_/, "").replace(/\D/g, "");
-  setAdAccount(customerId, v ? `act_${v}` : null);
+  const typed = str(fd, "adAccountId");
+  const digits = typed.replace(/^act_/, "").replace(/\D/g, "");
+  if (typed && !digits) return { ok: false, msg: "That isn't an ad account ID. It is a number, like act_1234567890." };
+  const next = digits ? `act_${digits}` : null;
+  if (next === adAccountOf(customerId)) return { ok: true, msg: "Already saved." };
+  const running = db.select({ name: schema.campaigns.name }).from(schema.campaigns)
+    .where(and(eq(schema.campaigns.customerId, customerId), inArray(schema.campaigns.status, ["creating", "live"]))).get();
+  if (running) return { ok: false, msg: `Pause "${running.name}" first. It is running in the current ad account.` };
+  const other = next ? adAccountUsers(customerId).get(next) : undefined;
+  if (next && other && str(fd, "confirm") !== next) return { ok: false, confirm: next, msg: `${other} already uses this ad account. Ads for this client would spend from it too.` };
+  setAdAccount(customerId, next);
   back(customerId);
+  return { ok: true, msg: next ? "Ad account saved." : "Ad account removed." };
 }
 
 /** AI drafts a campaign (plan, audience, 2-3 ads; reuses posts or makes new images in Flow). */

@@ -44,11 +44,33 @@ export async function graph<T = Record<string, unknown>>(path: string, params: P
 
 const act = (id: string) => (id.startsWith("act_") ? id : `act_${id.replace(/\D/g, "")}`);
 
-/** Ad accounts the token can manage (for the picker on the client page). */
-export async function listAdAccounts() {
-  const r = await graph<{ data: Array<{ id: string; name: string; account_status: number; currency: string; business?: { name: string } }> }>(
-    "me/adaccounts", { fields: "id,name,account_status,currency,business{name}", limit: 200 });
-  return r.data;
+export type AdAccount = {
+  id: string; name: string; account_status: number; currency: string; business?: { id: string; name: string };
+  /** Pages this account has advertised so far; null when Meta didn't give the full list. */
+  promotedPages: string[] | null;
+};
+type RawAccount = Omit<AdAccount, "promotedPages"> & { promote_pages?: { data: Array<{ id: string }>; paging?: { next?: string } } };
+
+/** Every ad account shared with the token (read only). */
+export async function listAdAccounts(): Promise<AdAccount[]> {
+  const base = "id,name,account_status,currency,business{id,name}";
+  const all = async (fields: string, limit: number) => {
+    const out: RawAccount[] = [];
+    let after: string | undefined;
+    do {
+      const r = await graph<{ data: RawAccount[]; paging?: { next?: string; cursors?: { after?: string } } }>("me/adaccounts", { fields, limit, after });
+      out.push(...r.data);
+      after = r.paging?.next ? r.paging.cursors?.after : undefined;
+    } while (after);
+    return out;
+  };
+  let rows: RawAccount[];
+  try { rows = await all(`${base},promote_pages.limit(50){id}`, 50); }
+  catch (e) {
+    if (e instanceof AdsError && e.code === 190) throw e; // the token itself is bad
+    rows = await all(base, 100); // the list still helps without the advertised Pages
+  }
+  return rows.map(({ promote_pages: p, ...a }) => ({ ...a, promotedPages: p && !p.paging?.next ? p.data.map((x) => x.id) : null }));
 }
 
 export async function adAccountInfo(adAccountId: string) {
