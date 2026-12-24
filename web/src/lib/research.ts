@@ -32,17 +32,20 @@ export function siteHost(url?: string | null) {
 
 // ---------------------------------------------------------------- what to search
 
-const searchId = (week: string, nicheId: string, kind: SearchKind, value: string) => `${week}:${nicheId}:${kind}:${value.toLowerCase()}`;
+export const searchId = (week: string, nicheId: string, kind: SearchKind, value: string) => `${week}:${nicheId}:${kind}:${value.toLowerCase()}`;
 
-/** This week's searches still to make, as ready SearchApi parameters. Capped so a run can't eat the search allowance. */
-export function searchPlan(week = currentWeek()) {
-  const max = cap("RESEARCH_MAX_SEARCHES", 25);
+export type Search = { niche: string; week: string; kind: SearchKind; value: string; params: Record<string, string> };
+/** Most searches one run may make, so it can't eat the search allowance. */
+export const maxSearches = () => cap("RESEARCH_MAX_SEARCHES", 25);
+
+/** This week's searches still to make, as ready SearchApi parameters: for one niche, or all that are collected weekly. */
+export function dueSearches(nicheId?: string, week = currentWeek()): Search[] {
   const pagesPer = cap("RESEARCH_COMPETITORS_PER_NICHE", 8);
   const done = new Set(db.select({ id: schema.researchSearches.id }).from(schema.researchSearches)
     .where(and(eq(schema.researchSearches.week, week), isNull(schema.researchSearches.error))).all().map((r) => r.id));
-  const niches = db.select().from(schema.researchNiches).where(eq(schema.researchNiches.collect, true)).all();
+  const niches = db.select().from(schema.researchNiches).where(nicheId ? eq(schema.researchNiches.id, nicheId) : eq(schema.researchNiches.collect, true)).all();
   const perNiche = niches.map((n) => {
-    const add = (kind: SearchKind, value: string, params: Record<string, string>) => ({ niche: n.id, week, kind, value, params });
+    const add = (kind: SearchKind, value: string, params: Record<string, string>): Search => ({ niche: n.id, week, kind, value, params });
     const country = n.country || "IN";
     const comps = db.select().from(schema.competitors).where(and(eq(schema.competitors.nicheId, n.id), eq(schema.competitors.status, "on"))).all();
     const adCount = new Map<string, number>();
@@ -58,9 +61,9 @@ export function searchPlan(week = currentWeek()) {
     ].filter((s) => !done.has(searchId(week, n.id, s.kind, s.value)));
   });
   // take turns between niches so a cap never starves the last one
-  const searches = [];
-  for (let i = 0; searches.length < max && perNiche.some((l) => i < l.length); i++) for (const l of perNiche) if (l[i] && searches.length < max) searches.push(l[i]);
-  return { week, searches };
+  const searches: Search[] = [];
+  for (let i = 0; perNiche.some((l) => i < l.length); i++) for (const l of perNiche) if (l[i]) searches.push(l[i]);
+  return searches;
 }
 
 // ---------------------------------------------------------------- storing what came back

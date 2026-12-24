@@ -1,10 +1,12 @@
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ResearchView } from "@/components/ResearchView";
 import { fmtDateTime } from "@/lib/format";
 import { clientResearch, nicheClients, parseKeywords, searchesUsed, suggestNiche } from "@/lib/research";
-import { adminAcceptPageType, adminAddCompetitor, adminSetCompetitor, adminPickNiche, adminSaveNiche, adminToggleCollect } from "./research";
+import { nextCollection, researchRun, searchesLeft } from "@/lib/researchRun";
+import { adminAcceptPageType, adminAddCompetitor, adminCollectNow, adminSetCompetitor, adminPickNiche, adminSaveNiche, adminToggleCollect } from "./research";
 
 /** Competitor ad research for one client: their niche, its competitors and the report the client sees. */
 export function ResearchPanel({ customerId }: { customerId: string }) {
@@ -23,6 +25,11 @@ export function ResearchPanel({ customerId }: { customerId: string }) {
   const types = [...review.reduce((m, x) => (x.category ? m.set(x.category, (m.get(x.category) || 0) + 1) : m), new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 8);
   const last = niche && db.select().from(schema.researchSearches).where(eq(schema.researchSearches.nicheId, niche.id)).orderBy(desc(schema.researchSearches.at)).limit(1).get();
   const failed = niche ? db.select().from(schema.researchSearches).where(eq(schema.researchSearches.nicheId, niche.id)).all().filter((s) => s.error && s.week === last?.week) : [];
+  const run = niche ? researchRun(niche.id) : null;
+  const due = niche ? nextCollection(niche.id).length : 0;
+  const left = searchesLeft();
+  const running = run?.status === "running";
+  const n = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : word.endsWith("ch") ? "es" : "s"}`;
   const shared = niche ? nicheClients(niche.id, customerId) : [];
 
   return (
@@ -31,16 +38,31 @@ export function ResearchPanel({ customerId }: { customerId: string }) {
         <div>
           <h2 className="font-bold">Market research</h2>
           <p className="tnum mt-1 max-w-[640px] text-sm text-ink-2">
-            {niche ? <>Competitor ads for “{niche.name}”. {last ? `Last search ${fmtDateTime(last.at)}. ` : "Nothing collected yet. "}{searchesUsed()} searches used in the last 30 days, all clients.</> : "Set the client’s niche to start collecting their competitors’ ads."}
+            {niche ? <>Competitor ads for “{niche.name}”. {last ? `Last search ${fmtDateTime(last.at)}. ` : "Nothing collected yet. "}{searchesUsed()} searches used in the last 30 days, all clients.{left !== null && <> {left} left.</>}</> : "Set the client’s niche to start collecting their competitors’ ads."}
           </p>
           {shared.length > 0 && <p className="mt-1 text-sm text-ink-2">Shared with {shared.join(", ")}. Changes here affect them too.</p>}
         </div>
         {niche && (
-          <form action={adminToggleCollect}><Hidden /><input type="hidden" name="on" value={niche.collect ? "0" : "1"} />
-            <SubmitButton className={`btn ${niche.collect ? "btn-ghost" : ""}`} pending="Saving">{niche.collect ? "Stop weekly collection" : "Collect every week"}</SubmitButton>
-          </form>
+          <div className="flex flex-wrap gap-2">
+            <form action={adminCollectNow}><Hidden />
+              <SubmitButton className="btn btn-primary" pending="Starting" disabled={running || !due}>{running ? "Collecting" : due ? `Collect now (${n(due, "search")})` : "Collect now"}</SubmitButton>
+            </form>
+            <form action={adminToggleCollect}><Hidden /><input type="hidden" name="on" value={niche.collect ? "0" : "1"} />
+              <SubmitButton className="btn btn-ghost" pending="Saving">{niche.collect ? "Stop weekly collection" : "Collect every week"}</SubmitButton>
+            </form>
+          </div>
         )}
       </div>
+      <AutoRefresh active={running} />
+      {run && (
+        <p role="status" className={`tnum mt-3 text-sm ${run.status === "failed" || run.status === "stopped" ? "text-red" : "text-ink-2"}`}>
+          {run.status === "running" ? `Collecting now: ${n(run.total, "search")}, started ${fmtDateTime(new Date(run.at))}. This page updates by itself.`
+            : run.status === "done" ? `Collection finished ${fmtDateTime(run.endedAt)}: ${n(run.total, "search")}, ${n(run.ads, "ad")} found.`
+            : run.status === "failed" ? `Collection didn’t start: ${run.error}.`
+            : `Collection stopped early: ${run.saved} of ${n(run.total, "search")} came back. “Collect now” picks up the rest.`}
+        </p>
+      )}
+      {niche && !running && !due && <p className="mt-1 text-sm text-ink-2">{left === 0 ? "No searches are left on the SearchApi account." : "This week’s searches are done. More open on Monday, or when you count another competitor."}</p>}
       {failed.length > 0 && <p className="mt-3 text-sm text-red">{failed.length} search{failed.length === 1 ? "" : "es"} failed in the last run: {failed[0].error}</p>}
 
       <div className="mt-4 grid gap-6 border-t border-line pt-4 md:grid-cols-2">
