@@ -49,8 +49,11 @@ export async function testMetaAds(): Promise<{ ok: boolean; msg: string }> {
     const { listAdAccounts, adsReady, adsTokenCheck } = await import("@/lib/metaAds");
     if (!adsReady()) return { ok: false, msg: "No Meta ads token saved" };
     const check = await adsTokenCheck().catch(() => null); // if Meta won't list permissions, the account list still tells
-    if (check?.missing.length) return { ok: false, msg: `This token is missing: ${check.missing.join(", ")}. It was made with ${check.madeWith}. Generate a new one with these ticked.` };
-    const accs = await listAdAccounts();
-    return { ok: true, msg: accs.length ? `Token works. ${accs.length} ad account${accs.length === 1 ? "" : "s"}: ${accs.slice(0, 8).map((a) => `${a.name} (${a.id})`).join(", ")}` : "Token works, but it can't see any ad accounts yet" };
+    const lacks = check?.missing.length ? `This token is missing: ${check.missing.join(", ")}. It was made with ${check.madeWith}.` : "";
+    let accs: Awaited<ReturnType<typeof listAdAccounts>>;
+    try { accs = await listAdAccounts(); }
+    catch (e) { if (lacks) return { ok: false, msg: `${lacks} Generate a new one with these ticked.` }; throw e; }
+    const found = accs.length ? `${accs.length} ad account${accs.length === 1 ? "" : "s"}: ${accs.slice(0, 8).map((a) => `${a.name} (${a.id})`).join(", ")}` : "It can't see any ad accounts yet";
+    return lacks ? { ok: false, msg: `${found}. ${lacks}` } : { ok: true, msg: `Token works. ${found}` };
   } catch (e) { return { ok: false, msg: String(e instanceof Error ? e.message : e).slice(0, 300) }; }
 }
