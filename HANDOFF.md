@@ -133,8 +133,10 @@ OpenAI images (`gpt-image-2.6-flare`) via the gateway. Writing via OpenAI throug
 Client page → "Meta ad campaigns": ad account ID, "Draft a campaign with AI" (reuses posts/reels or makes 4:5 Flow
 images), edit, send to client (`/app/campaigns`) or mark approved, "Create in Meta (paused)", "Go live" after approval,
 daily status/results sync. Token: Admin → Settings "Meta ads token" (system user with `ads_management`, `ads_read`,
-`pages_manage_ads`, `business_management`), falls back to `META_SYSTEM_USER_TOKEN`. Objectives: WhatsApp, calls,
-traffic, awareness. Client page also has a per-client **Job queue** (hold / run now / cancel).
+`pages_manage_ads`, `business_management`), falls back to `META_SYSTEM_USER_TOKEN`. An approval covers one exact
+version (`src/lib/campaignApproval.ts`: plan + ad files + words); any later change drops it and blocks go-live. A changed
+budget, date or audience is rebuilt as a new paused campaign in Meta, because the old one keeps its old settings.
+Objectives: WhatsApp, calls, traffic, awareness. Client page also has a per-client **Job queue** (hold / run now / cancel).
 
 ### Plans (seed.ts)
 Starter ₹9,750 · Growth ₹15,870 · Premium ₹24,950 (GST incl.): images + 30 s videos, 1/2/3 Meta campaigns, revision

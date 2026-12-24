@@ -7,6 +7,9 @@ import { enqueue } from "@/lib/jobs";
 import { notify } from "@/lib/notify";
 import { saveFile } from "@/lib/storage";
 import { setAdAccount, startDraft, type Spec } from "@/lib/campaigns";
+import { approvalValid, approvedSpec, dropStaleApproval } from "@/lib/campaignApproval";
+
+const LOCKED = ["drafting", "creating", "live"]; // no edits while the AI or Meta is working on it, or while it runs
 
 const back = (id: string) => revalidatePath(`/admin/customers/${id}`);
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -38,7 +41,7 @@ export async function adminDraftCampaign(fd: FormData) {
 export async function adminSaveCampaign(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp || ["creating", "live"].includes(camp.status)) return;
+  if (!camp || LOCKED.includes(camp.status)) return;
   const s = JSON.parse(camp.spec || "{}") as Spec;
   const num = (k: string, d: number) => (Number(str(fd, k)) || d);
   const next: Spec = {
@@ -51,20 +54,24 @@ export async function adminSaveCampaign(fd: FormData) {
     age_min: Math.max(18, num("age_min", s.age_min || 21)), age_max: Math.min(65, num("age_max", s.age_max || 55)),
     website: str(fd, "website") || undefined,
   };
-  // editing an already-approved plan sends it back for approval
-  if (camp.status === "approved" || camp.status === "in_meta") { delete next.client_approved_at; delete next.approved_by; }
-  touch(camp.id, { name: str(fd, "name").slice(0, 80) || camp.name, spec: JSON.stringify(next), status: camp.status === "approved" ? "draft" : camp.status });
+  touch(camp.id, { name: str(fd, "name").slice(0, 80) || camp.name, spec: JSON.stringify(next) });
+  dropStaleApproval(camp.id); // a changed plan needs a new approval
   back(customerId);
 }
 
 export async function adminSaveAd(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp || ["creating", "live"].includes(camp.status)) return;
+  if (!camp || LOCKED.includes(camp.status)) return;
   const adId = str(fd, "adId");
   if (str(fd, "remove") === "1") db.delete(schema.campaignAds).where(and(eq(schema.campaignAds.id, adId), eq(schema.campaignAds.campaignId, camp.id))).run();
-  else db.update(schema.campaignAds).set({ primaryText: str(fd, "primaryText").slice(0, 600), headline: str(fd, "headline").slice(0, 60), description: str(fd, "description").slice(0, 60) || null, metaCreativeId: null, metaAdId: null })
-    .where(and(eq(schema.campaignAds.id, adId), eq(schema.campaignAds.campaignId, camp.id))).run();
+  else {
+    const ad = db.select().from(schema.campaignAds).where(and(eq(schema.campaignAds.id, adId), eq(schema.campaignAds.campaignId, camp.id))).get();
+    const v = { primaryText: str(fd, "primaryText").slice(0, 600), headline: str(fd, "headline").slice(0, 60), description: str(fd, "description").slice(0, 60) || null };
+    if (ad && (v.primaryText !== (ad.primaryText || "") || v.headline !== (ad.headline || "") || v.description !== (ad.description || null)))
+      db.update(schema.campaignAds).set({ ...v, metaCreativeId: null, metaAdId: null }).where(eq(schema.campaignAds.id, ad.id)).run();
+  }
+  dropStaleApproval(camp.id);
   back(customerId);
 }
 
@@ -72,7 +79,7 @@ export async function adminSaveAd(fd: FormData) {
 export async function adminAddContentAd(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp) return;
+  if (!camp || LOCKED.includes(camp.status)) return;
   const it = db.select().from(schema.contentItems).where(and(eq(schema.contentItems.id, str(fd, "contentItemId")), eq(schema.contentItems.customerId, customerId))).get();
   if (!it?.mediaPath) return;
   const cp = JSON.parse(it.copy || "{}");
@@ -81,6 +88,7 @@ export async function adminAddContentAd(fd: FormData) {
     campaignId: camp.id, source: "content", contentItemId: it.id, mediaPath: it.mediaPath, kind: /\.(mp4|mov)$/i.test(it.mediaPath) ? "video" : "image",
     primaryText: cap, headline: String(cp.on_image_text || cp.cover_text || "").slice(0, 40),
   }).run();
+  dropStaleApproval(camp.id);
   back(customerId);
 }
 
@@ -88,7 +96,7 @@ export async function adminAddContentAd(fd: FormData) {
 export async function adminUploadAds(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp) return;
+  if (!camp || LOCKED.includes(camp.status)) return;
   for (const f of fd.getAll("files")) {
     if (!(f instanceof File) || !f.size) continue;
     const ext = (f.name.split(".").pop() || "").toLowerCase();
@@ -96,13 +104,14 @@ export async function adminUploadAds(fd: FormData) {
     const rel = saveFile(`${customerId}/campaigns/${camp.id}/upload-${Date.now()}-${f.name.replace(/[^\w.-]/g, "_")}`, Buffer.from(await f.arrayBuffer()));
     db.insert(schema.campaignAds).values({ campaignId: camp.id, source: "upload", mediaPath: rel, kind: ["mp4", "mov"].includes(ext) ? "video" : "image", primaryText: "", headline: "" }).run();
   }
+  dropStaleApproval(camp.id);
   back(customerId);
 }
 
 export async function adminSendCampaignToClient(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp) return;
+  if (!camp || LOCKED.includes(camp.status)) return;
   touch(camp.id, { status: "client_review" });
   notify(customerId, { kind: "approvals_due", email: true, dedupeKey: `campaign_review:${camp.id}:${Date.now()}`, link: "/app/campaigns", cta: "Review the campaign", title: `Please approve your ad campaign: ${camp.name}`, body: "We've prepared a Meta ad campaign for you: the ads, the audience, the budget and the dates. Nothing runs or spends until you approve it." });
   back(customerId);
@@ -112,10 +121,8 @@ export async function adminSendCampaignToClient(fd: FormData) {
 export async function adminMarkClientApproved(fd: FormData) {
   const admin = await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp) return;
-  const s = JSON.parse(camp.spec || "{}") as Spec;
-  s.client_approved_at = new Date().toISOString(); s.approved_by = `team (${admin.email}) on the client's behalf`;
-  touch(camp.id, { spec: JSON.stringify(s), status: camp.metaCampaignId ? camp.status : "approved" });
+  if (!camp || LOCKED.includes(camp.status)) return;
+  touch(camp.id, { spec: approvedSpec(camp, `team (${admin.email}) on the client's behalf`), status: ["in_meta", "paused"].includes(camp.status) ? camp.status : "approved" });
   back(customerId);
 }
 
@@ -132,7 +139,7 @@ export async function adminCreateInMeta(fd: FormData) {
 export async function adminGoLive(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
-  if (!camp?.metaCampaignId || !JSON.parse(camp.spec || "{}").client_approved_at) return;
+  if (!camp?.metaCampaignId || !["in_meta", "paused"].includes(camp.status) || !approvalValid(camp)) return;
   enqueue("campaign_live", { campaignId: camp.id }, { customerId });
   touch(camp.id, { step: "Going live…" });
   back(customerId);

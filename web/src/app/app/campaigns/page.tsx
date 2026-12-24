@@ -4,6 +4,7 @@ import { requireCustomer } from "@/lib/auth";
 import { fmtDateTime, inr } from "@/lib/format";
 import { mediaUrl } from "@/lib/storage";
 import { OBJECTIVES, type Spec } from "@/lib/campaigns";
+import { approvalValid, campaignFingerprint } from "@/lib/campaignApproval";
 import { SubmitButton } from "@/components/SubmitButton";
 import { clientCampaignDecision } from "./actions";
 
@@ -15,7 +16,8 @@ const CLIENT_STATUS: Record<string, string> = {
   creating: "Being set up in Meta", in_meta: "Ready to go live", live: "Live", paused: "Paused", ended: "Ended", error: "Being set up",
 };
 
-export default async function CampaignsPage() {
+export default async function CampaignsPage({ searchParams }: { searchParams: Promise<{ changed?: string }> }) {
+  const { changed } = await searchParams;
   const { customer } = await requireCustomer();
   const camps = db.select().from(schema.campaigns)
     .where(eq(schema.campaigns.customerId, customer.id)).orderBy(desc(schema.campaigns.createdAt)).all()
@@ -27,6 +29,7 @@ export default async function CampaignsPage() {
         <h1 className="font-display text-[1.85rem] sm:text-[2.3rem] leading-none tracking-[-0.03em]" style={{ fontWeight: 800 }}>Ad campaigns</h1>
         <p className="mt-3 max-w-[720px] text-ink-2">Meta ads the BrandMint team runs for you on Facebook and Instagram. Nothing runs or spends until you approve it. The ad budget is paid by you directly to Meta from your ad account.</p>
       </header>
+      {changed && <p role="status" className="mt-6 rounded-[12px] bg-amber-wash p-4 text-sm text-amber-deep">This campaign was updated while you had it open, so your approval wasn’t saved. Please check the latest version below and approve it again.</p>}
       {!camps.length && <p className="mt-16 text-center text-ink-2">No campaigns yet. We’ll send you the first one to approve here.</p>}
       <div className="mt-8 space-y-6">
         {camps.map((c) => {
@@ -59,9 +62,10 @@ export default async function CampaignsPage() {
                   </div>
                 ))}
               </div>
-              {c.status === "client_review" && !s.client_approved_at && (
+              {c.status === "client_review" && (
                 <form action={clientCampaignDecision} className="mt-4 rounded-[12px] bg-white p-4 ring-1 ring-line">
                   <input type="hidden" name="campaignId" value={c.id} />
+                  <input type="hidden" name="seen" value={campaignFingerprint(c, mine)} />
                   <label className="label" htmlFor={`n-${c.id}`}>Anything to change? (optional)</label>
                   <textarea id={`n-${c.id}`} name="note" rows={2} className="field w-full" placeholder="e.g. Target only Whitefield and Marathahalli, and mention free delivery" />
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -70,7 +74,7 @@ export default async function CampaignsPage() {
                   </div>
                 </form>
               )}
-              {s.client_approved_at && <p className="mt-3 text-xs text-ink-3">Approved {fmtDateTime(new Date(s.client_approved_at))}</p>}
+              {s.client_approved_at && approvalValid(c, mine) && <p className="mt-3 text-xs text-ink-3">Approved {fmtDateTime(new Date(s.client_approved_at))}</p>}
             </section>
           );
         })}

@@ -11,12 +11,16 @@ import { saveFile, readFile } from "./storage";
 import { currentMonth } from "./format";
 import { notify } from "./notify";
 import * as ads from "./metaAds";
+import { adInMeta, approvalValid, fileStamp, needsBuild, settingsFingerprint } from "./campaignApproval";
 
 type StepFn = (s: string) => void;
 export type Spec = {
   objective: ads.Objective; daily_budget_inr: number; start: string; end: string;
   locations: string[]; radius_km: number; age_min: number; age_max: number;
   website?: string; audience_note?: string; why?: string; client_approved_at?: string; approved_by?: string;
+  approved_fingerprint?: string; // what exactly was approved (campaignApproval.ts)
+  meta_files?: Record<string, string>; // ad id -> stamp of the file that was uploaded to Meta
+  meta_settings?: string; // fingerprint of the settings the campaign was built with in Meta
 };
 export const OBJECTIVES: Record<ads.Objective, string> = {
   whatsapp: "WhatsApp messages", calls: "Phone calls", traffic: "Website visits", awareness: "Reach (awareness)",
@@ -147,12 +151,23 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
     if (acc.account_status !== 1) throw new Error(`The ad account isn't active in Meta (status ${acc.account_status}); the client may need to add a payment method or fix a restriction`);
 
     let campaignMetaId = camp.metaCampaignId;
+    let adsetId = camp.metaAdsetId;
+    const settings = settingsFingerprint(s);
+    if (campaignMetaId && s.meta_settings !== settings) {
+      // the budget, dates or audience changed since it was built: leave the old one paused in Meta and build a new one
+      step("Replacing the earlier version in Meta");
+      await ads.setStatus(campaignMetaId, "PAUSED");
+      campaignMetaId = null; adsetId = null;
+      for (const it of items) { it.metaAdId = null; it.metaCreativeId = null; }
+      db.update(schema.campaignAds).set({ metaAdId: null, metaCreativeId: null, metaStatus: null, metaIssues: null }).where(eq(schema.campaignAds.campaignId, campaignId)).run();
+      setCampaign(campaignId, { metaCampaignId: null, metaAdsetId: null, metaStatus: null, metaIssues: null, insights: null });
+    }
     if (!campaignMetaId) {
       step("Creating the campaign (paused)");
       campaignMetaId = await ads.createCampaign(adAccount, { name: `BrandMint · ${camp.name}`, objective: s.objective, dailyBudgetInr: s.daily_budget_inr });
-      setCampaign(campaignId, { metaCampaignId: campaignMetaId });
+      s.meta_settings = settings;
+      setCampaign(campaignId, { metaCampaignId: campaignMetaId, spec: JSON.stringify(s) });
     }
-    let adsetId = camp.metaAdsetId;
     if (!adsetId) {
       step("Setting the audience and schedule");
       const cityKeys: Array<{ key: string; radiusKm?: number }> = [];
@@ -170,7 +185,9 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
     let n = 0;
     for (const it of items) {
       n++;
-      if (it.metaAdId) continue;
+      if (adInMeta(s, it)) continue;
+      const stamp = fileStamp(it.mediaPath);
+      if (s.meta_files?.[it.id] !== stamp) it.metaCreativeId = null; // the image or video was replaced since the last upload
       step(`Uploading ad ${n} of ${items.length}`);
       let creativeId = it.metaCreativeId;
       if (!creativeId) {
@@ -190,6 +207,8 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
       }
       const adId = await ads.createAd(adAccount, { name: `${camp.name} · ad ${n}`, adsetId, creativeId });
       db.update(schema.campaignAds).set({ metaAdId: adId, metaStatus: "PAUSED" }).where(eq(schema.campaignAds.id, it.id)).run();
+      s.meta_files = { ...s.meta_files, [it.id]: stamp };
+      setCampaign(campaignId, { spec: JSON.stringify(s) });
     }
     setCampaign(campaignId, { status: "in_meta", metaStatus: "PAUSED", step: null });
   } catch (e) {
@@ -203,8 +222,12 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
 export async function goLive(campaignId: string) {
   const camp = db.select().from(schema.campaigns).where(eq(schema.campaigns.id, campaignId)).get();
   if (!camp?.metaCampaignId || !camp.metaAdsetId) throw new Error("Create the campaign in Meta first");
-  if (!spec(camp).client_approved_at) throw new Error("The client hasn't approved this campaign");
   const items = db.select().from(schema.campaignAds).where(eq(schema.campaignAds.campaignId, campaignId)).all();
+  if (!approvalValid(camp, items)) throw new Error("The client hasn't approved this version of the campaign. Send it to them for approval first");
+  if (!items.length || needsBuild(camp, items)) throw new Error("The campaign changed after it was created in Meta. Create it in Meta again, then go live");
+  // ads that were edited or removed here may still be switched on inside the paused campaign
+  const keep = new Set(items.map((it) => it.metaAdId));
+  for (const a of await ads.campaignAdIds(camp.metaCampaignId)) if (!keep.has(a)) await ads.setStatus(a, "PAUSED");
   for (const it of items) if (it.metaAdId) await ads.setStatus(it.metaAdId, "ACTIVE");
   await ads.setStatus(camp.metaAdsetId, "ACTIVE");
   await ads.setStatus(camp.metaCampaignId, "ACTIVE");
