@@ -15,6 +15,9 @@ import * as ads from "./metaAds";
 import { trendsFor } from "./trends";
 import { clientResearch } from "./research";
 import { adIdeas, adProblems, clientClaims, competitorLines, OWN_FACTS } from "./adIdeas";
+import { avoidsPrice, matchReel, outOfSeason, reasonSource, websiteFacts, withoutNumber } from "./adFacts";
+import { PRICE } from "./adHooks";
+import { videosLead } from "./researchPlain";
 import { adInMeta, approvalValid, fileStamp, needsBuild, settingsFingerprint } from "./campaignApproval";
 
 type StepFn = (s: string) => void;
@@ -85,23 +88,24 @@ export function ideasFor(c: typeof schema.customers.$inferSelect, note = "") {
   return report ? adIdeas(report, JSON.parse(c.details || "{}"), note) : [];
 }
 
-type DraftAd = { idea?: string | null; content_item_id?: string | null; visual_brief?: string; on_image_text?: string; primary_text: string; headline: string; description?: string };
+type DraftAd = { idea?: string | null; reason?: string | null; content_item_id?: string | null; visual_brief?: string; on_image_text?: string; primary_text: string; headline: string; description?: string };
 
 /** Fixes ads that copy a competitor or promise something the client never said: one rewrite by the AI, then what still fails is left out. */
-async function safeAds(c: typeof schema.customers.$inferSelect, list: DraftAd[], note: string, profileMd: string, step: StepFn) {
-  const claims = `${c.businessName}\n${clientClaims(JSON.parse(c.details || "{}"), note)}`;
+async function safeAds(c: typeof schema.customers.$inferSelect, list: DraftAd[], note: string, profileMd: string, website: string[], step: StepFn) {
+  const d = JSON.parse(c.details || "{}");
+  const claims = `${c.businessName}\n${clientClaims(d, note)}`;
   const rows = c.nicheId ? db.select({ body: schema.competitorAds.body, title: schema.competitorAds.title }).from(schema.competitorAds).where(eq(schema.competitorAds.nicheId, c.nicheId)).all() : [];
   const check = {
-    claims, known: profileMd, theirs: competitorLines(rows.flatMap((r) => [r.body || "", r.title || ""])),
+    claims, known: profileMd, noPrice: avoidsPrice(d), theirs: competitorLines(rows.flatMap((r) => [r.body || "", r.title || ""])),
     rivals: c.nicheId ? db.select({ name: schema.competitors.name }).from(schema.competitors).where(and(eq(schema.competitors.nicheId, c.nicheId), eq(schema.competitors.status, "on"))).all().map((r) => r.name) : [],
   };
-  const problems = (a: DraftAd) => adProblems([a.primary_text, a.headline, a.description, a.content_item_id ? "" : a.on_image_text].filter(Boolean).join("\n"), check);
+  const problems = (a: DraftAd) => adProblems([a.primary_text, a.headline, a.description, a.content_item_id ? "" : a.on_image_text].filter(Boolean).join("\n"), { ...check, reason: reasonSource(a.reason, claims, website) ? a.reason! : "" });
   const bad = list.map((a, i) => ({ i, a, why: problems(a) })).filter((x) => x.why.length);
   if (!bad.length) return { ads: list, costUsd: 0 };
   step("Fixing ads that promise too much");
   const { data, costUsd } = await chatJson<{ ads: Array<DraftAd & { n: number }> }>(
-    `You correct Meta ads for a small Indian business. Each ad below breaks a rule. Rewrite only what is needed so it no longer does, keep the same idea and language, and use only the BUSINESS FACTS: no other numbers, prices, offers, deadlines or promises. primary_text 1-3 short lines, headline <= 40 chars, description <= 30 chars, on_image_text 3-8 words. Return JSON {"ads":[{"n","primary_text","headline","description","on_image_text"}]}.`,
-    `${businessFacts(c)}\nADMIN NOTE: ${note || "none"}\n\nADS TO FIX:\n${JSON.stringify(bad.map((x) => ({ n: x.i, broken_rules: x.why, primary_text: x.a.primary_text, headline: x.a.headline, description: x.a.description, on_image_text: x.a.on_image_text })))}`,
+    `You correct Meta ads for a small Indian business. Each ad below breaks a rule. Rewrite only what is needed so it no longer does, keep the same idea and language, and use only the BUSINESS FACTS and the ad's own "reason": no other numbers, prices, offers, deadlines or promises. primary_text 2-4 short lines, headline <= 40 chars, description <= 30 chars, on_image_text 3-8 words. Return JSON {"ads":[{"n","primary_text","headline","description","on_image_text"}]}.`,
+    `${businessFacts(c)}\nADMIN NOTE: ${note || "none"}\n\nADS TO FIX:\n${JSON.stringify(bad.map((x) => ({ n: x.i, broken_rules: x.why, reason: reasonSource(x.a.reason, claims, website) ? x.a.reason : null, primary_text: x.a.primary_text, headline: x.a.headline, description: x.a.description, on_image_text: x.a.on_image_text })))}`,
   );
   const fixed = list.map((a, i) => {
     const f = bad.some((x) => x.i === i) ? (data.ads || []).find((x) => Number(x.n) === i) : null;
@@ -124,16 +128,30 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
   const allowance = campaignAllowance(c.id, camp.month);
   const others = db.select({ name: schema.campaigns.name, spec: schema.campaigns.spec }).from(schema.campaigns)
     .where(and(eq(schema.campaigns.customerId, c.id), inArray(schema.campaigns.status, ["client_review", "approved", "in_meta", "live", "paused", "ended"]))).orderBy(desc(schema.campaigns.createdAt)).limit(5).all();
-  const content = db.select().from(schema.contentItems)
-    .where(and(eq(schema.contentItems.customerId, c.id), isNotNull(schema.contentItems.mediaPath), inArray(schema.contentItems.status, ["approved", "scheduled", "published", "awaiting_approval", "ready_draft"])))
-    .orderBy(desc(schema.contentItems.updatedAt)).limit(30).all();
-  const library = content.map((it) => {
-    const b = JSON.parse(it.brief || "{}"), cp = JSON.parse(it.copy || "{}");
-    return `- id ${it.id} · ${it.type} · ${it.status} · ${b.topic || b.title || b.file || ""} · "${String(cp.on_image_text || cp.cover_text || "").slice(0, 60)}" · caption: ${String(cp.instagram_caption || "").slice(0, 140).replace(/\n/g, " ")}`;
-  }).join("\n");
   const d = JSON.parse(c.details || "{}");
   const note = camp.clientNote || "";
-  const ideas = ideasFor(c, note);
+  const claims = `${c.businessName}\n${clientClaims(d, note)}`;
+  const website = c.websiteUrl ? websiteFacts(profile?.profileMd || "", d) : [];
+  // content the client has already approved comes first; an old festival offer or a price they don't want shown is left out
+  const APPROVED = ["published", "scheduled", "approved"];
+  const content = db.select().from(schema.contentItems)
+    .where(and(eq(schema.contentItems.customerId, c.id), isNotNull(schema.contentItems.mediaPath), inArray(schema.contentItems.status, [...APPROVED, "awaiting_approval", "ready_draft"])))
+    .orderBy(desc(schema.contentItems.updatedAt)).limit(200).all()
+    .map((it) => {
+      const b = JSON.parse(it.brief || "{}"), cp = JSON.parse(it.copy || "{}");
+      const topic = String(b.topic || b.title || b.file || ""), words = String(cp.on_image_text || cp.cover_text || "").slice(0, 80);
+      const caption = String(cp.instagram_caption || "").replace(/\s+/g, " ");
+      return { ...it, topic, words, caption, video: /\.(mp4|mov)$/i.test(it.mediaPath || ""), text: `${topic}\n${words}\n${caption}` };
+    })
+    .filter((it) => !outOfSeason(it.text) && !(avoidsPrice(d) && PRICE.test(it.text)))
+    .sort((a, b) => Number(APPROVED.includes(b.status)) - Number(APPROVED.includes(a.status)));
+  const reels = content.filter((it) => it.video && it.caption).slice(0, 8);
+  const posts = content.filter((it) => !it.video).slice(0, 22);
+  const libraryLine = (it: (typeof content)[number]) => `- id ${it.id} · ${it.status} · ${it.topic} · "${it.words}" · caption: ${it.caption.slice(0, it.video ? 400 : 160)}`;
+  const report = clientResearch(c);
+  const ideas = report ? adIdeas(report, d, note) : [];
+  const video = report && reels.length ? videosLead(report) : null;
+  const oldOffer = outOfSeason(String(d.offers_now || ""));
   const trends = trendsFor(currentWeek(), d.industry);
   // a restarted worker runs an unfinished draft again
   db.delete(schema.campaignAds).where(eq(schema.campaignAds.campaignId, campaignId)).run();
@@ -145,8 +163,18 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
     audience_note: string; why: string;
     ads: DraftAd[];
   }>(
-    `${kb}\n\nYou plan ONE Meta (Facebook + Instagram) ad campaign for a small Indian business, run by an agency on the client's ad account. Pick the objective that fits how this business gets customers: "whatsapp" (click-to-WhatsApp, the default when a WhatsApp number is supplied), "calls" (phone calls), "traffic" (only when there is a website/order link worth sending people to), "awareness" (new shop/launch reach). Choose 2-3 ads with DIFFERENT angles. For each ad either reuse a post/reel from the LIBRARY (give its id; prefer ones whose image already shows the product/offer clearly) or give a visual_brief (what a new 4:5 ad image should show, real Indian setting) plus 3-8 word on_image_text. Ad copy: primary_text 1-3 short lines (hook, one concrete reason, the action), headline <= 40 chars, description <= 30 chars. Locations: real cities/areas they serve from the facts (max 3). Only use facts given; no invented offers, prices, numbers, guarantees or urgency. ${ideas.length ? `IDEAS lists ways of opening an ad that similar businesses use. Give each ad a different one, put its id in "idea" and make the first line of primary_text follow it, in this business's own words. Use null when none fits the facts. Never mention a competitor. ` : ""}Avoid repeating PREVIOUS CAMPAIGNS. Return JSON {"name","objective","duration_days","locations":[],"radius_km","age_min","age_max","audience_note","why","ads":[{"idea","content_item_id","visual_brief","on_image_text","primary_text","headline","description"}]}.\n\nBRAND PROFILE:\n${profile?.profileMd || ""}`,
-    `${businessFacts(c)}\n\nAD BUDGET PER CAMPAIGN (paid by the client to Meta): ₹${allowance.budgetInr || 5000}\nADMIN NOTE: ${note || "none"}\n\nIDEAS:\n${ideas.map((x) => `- ${x.id}: ${x.tip} (${x.why})`).join("\n") || "none"}\n\nTRENDING NOW (only if it fits this business):\n${trends || "none supplied"}\n\nPREVIOUS CAMPAIGNS:\n${others.map((o) => `- ${o.name}: ${JSON.parse(o.spec).objective}`).join("\n") || "none"}\n\nLIBRARY (existing posts and reels):\n${library || "empty"}`,
+    `${kb}\n\nYou plan ONE Meta (Facebook + Instagram) ad campaign for a small Indian business, run by an agency on the client's ad account. Pick the objective that fits how this business gets customers: "whatsapp" (click-to-WhatsApp, the default when a WhatsApp number is supplied), "calls" (phone calls), "traffic" (only when there is a website/order link worth sending people to), "awareness" (new shop/launch reach). Make 3 ads with DIFFERENT angles (2 only when the facts can't carry a third). For each ad either reuse a post or reel from the LIBRARY (give its id; prefer ones that show the product or how the work is done, and write the text to match what it shows) or give a visual_brief (what a new 4:5 ad image should show, real Indian setting) plus 3-8 word on_image_text. ${video ? `${video}, so exactly one ad must reuse a reel from REELS. ` : ""}
+
+HOW TO WRITE EACH AD
+- "reason": the one fact that gives this buyer a reason to choose this business, copied word for word (2-12 words in a row) from BUSINESS FACTS or WEBSITE FACTS. Use a different one for each ad, and the most concrete ones first: how fast, what is included, how it is made or checked, what paperwork they get. What they sell, the minimum order, the address and the phone number are not reasons.
+- primary_text is 2-4 short lines. Line 1: a moment this buyer knows from their own work day (the event date, the sizes to collect, the boss's approval, the last supplier who was late), said the way they would say it. Never a label and a colon ("Procurement teams: ...") and never "need", "looking for" or "sourcing" plus the product. Next: the reason, and what it changes for them. Last: one easy next step that says what to send.
+- Don't write a line that any other business in this trade could also run. "<Business> supplies <product>" is such a line.
+- No phone number in the text: the ad's button opens the chat or the call.
+- headline <= 40 chars: the result or the reason, not the product name. description <= 30 chars: a detail not said yet.
+- Describe a buyer's worry as a worry, never as something that happened to a real customer.
+
+Locations: real cities/areas they serve from the facts (max 3). Only use BUSINESS FACTS and WEBSITE FACTS (both are the client's own); no invented offers, prices, numbers, guarantees or urgency. "Never say or show" always wins. ${oldOffer ? `The offer tied to ${oldOffer} is over: leave it out. ` : ""}${ideas.length ? `IDEAS lists ways of opening an ad that similar businesses use. Give each ad a different one, put its id in "idea" and make the first line of primary_text follow it, in this business's own words. Use null when none fits the facts. Never mention a competitor. ` : ""}Avoid repeating PREVIOUS CAMPAIGNS. Return JSON {"name","objective","duration_days","locations":[],"radius_km","age_min","age_max","audience_note","why","ads":[{"idea","reason","content_item_id","visual_brief","on_image_text","primary_text","headline","description"}]}.\n\nBRAND PROFILE:\n${profile?.profileMd || ""}`,
+    `${businessFacts(c)}\n\nWEBSITE FACTS (from the client's own website):\n${website.map((x) => `- ${x}`).join("\n") || "none"}\n\nAD BUDGET PER CAMPAIGN (paid by the client to Meta): ₹${allowance.budgetInr || 5000}\nADMIN NOTE: ${note || "none"}\n\nIDEAS:\n${ideas.map((x) => `- ${x.id}: ${x.tip} (${x.why})`).join("\n") || "none"}\n\nTRENDING NOW (only if it fits this business):\n${trends || "none supplied"}\n\nPREVIOUS CAMPAIGNS:\n${others.map((o) => `- ${o.name}: ${JSON.parse(o.spec).objective}`).join("\n") || "none"}\n\nLIBRARY\nREELS (videos):\n${reels.map(libraryLine).join("\n") || "none"}\nPOSTS (pictures):\n${posts.map(libraryLine).join("\n") || "none"}`,
   );
   const days = Math.min(30, Math.max(7, Number(data.duration_days) || 14));
   const total = allowance.budgetInr || 5000;
@@ -158,7 +186,20 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
     age_min: Math.max(18, Number(data.age_min) || 21), age_max: Math.min(65, Number(data.age_max) || 55),
     website: d.order_link || c.websiteUrl || undefined, audience_note: data.audience_note, why: data.why,
   };
-  const safe = await safeAds(c, (data.ads || []).slice(0, 3), note, profile?.profileMd || "", step);
+  const numbers = objective === "whatsapp" || objective === "calls" ? [d.whatsapp, d.phone].filter(Boolean).map(String) : [];
+  const used = new Set<string>();
+  const written = (data.ads || []).slice(0, 3).map((a) => {
+    const id = content.some((x) => x.id === a.content_item_id) && !used.has(a.content_item_id!) ? a.content_item_id! : null;
+    if (id) used.add(id);
+    return { ...a, content_item_id: id, primary_text: a.primary_text || "" };
+  });
+  const safe = await safeAds(c, written, note, profile?.profileMd || "", website, step);
+  for (const a of safe.ads) a.primary_text = withoutNumber(a.primary_text, numbers);
+  // videos do well here but the AI chose none: use the reel that is closest to one of the ads instead of a new picture
+  if (video && !safe.ads.some((a) => reels.some((r) => r.id === a.content_item_id))) {
+    const m = matchReel(safe.ads.map((a) => ({ text: `${a.primary_text}\n${a.headline}\n${a.reason || ""}`, free: !a.content_item_id })), reels);
+    if (m) safe.ads[m.ad].content_item_id = m.reel;
+  }
   s.cost_usd = costUsd + safe.costUsd;
   setCampaign(campaignId, { name: String(data.name || "Campaign").slice(0, 80), spec: JSON.stringify(s), step: null });
   if (!safe.ads.length) throw new Error("Every ad promised something this client hasn't told us, so none was kept. Add their prices, offers and strengths to the client's details, or write a short brief, then draft again");
@@ -181,10 +222,15 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
       s.cost_usd += img.costUsd;
       setCampaign(campaignId, { spec: JSON.stringify(s) });
     }
+    const from = reasonSource(a.reason, claims, website);
     db.insert(schema.campaignAds).values({
       campaignId, source, contentItemId: item?.id ?? null, mediaPath, kind,
       primaryText: a.primary_text, headline: String(a.headline || "").slice(0, 60), description: a.description ? String(a.description).slice(0, 60) : null,
-      why: ideas.find((x) => x.id === a.idea)?.why || OWN_FACTS,
+      why: [
+        ideas.find((x) => x.id === a.idea)?.why || OWN_FACTS,
+        from ? `Reason to choose this business: “${a.reason!.trim()}” (from ${from === "details" ? "the business details" : "the website, please check it is still true"}).` : "",
+        video && kind === "video" ? `${video}, so this one uses a reel you already have.` : "",
+      ].filter(Boolean).join(" "),
     }).run();
   }
   setCampaign(campaignId, { status: "draft", step: null, error: null });

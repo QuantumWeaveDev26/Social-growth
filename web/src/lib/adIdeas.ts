@@ -3,6 +3,7 @@
  * Also the check that keeps competitors' lines and offers the client never gave us out of a draft. Fixed rules, no AI.
  */
 import { DISCOUNT, FREE, PRICE, type HookType } from "./adHooks";
+import { avoidsPrice, currentDetails } from "./adFacts";
 import { OPENING } from "./researchPlain";
 import type { ResearchReport } from "./research";
 
@@ -11,13 +12,13 @@ export type AdIdea = { id: Opening; tip: string; why: string };
 type Details = Record<string, unknown>;
 
 const said = (d: Details, keys: string[]) => keys.map((k) => (typeof d[k] === "string" ? d[k] : "")).filter(Boolean).join("\n");
-/** What the client told us they sell and offer. Leaves out "never say" and past change requests, which name things NOT to claim. */
+/** What the client told us they sell and offer. Leaves out an offer whose festival is over, and "never say" and past change requests, which name things NOT to claim. */
 export const clientClaims = (d: Details, note = "") =>
-  [said(d, ["industry", "category", "city", "offer", "products", "audience", "different", "offers_now", "whatsapp", "phone", "address", "hours", "order_link"]), note].filter(Boolean).join("\n");
+  [said(currentDetails(d), ["industry", "category", "city", "offer", "products", "audience", "different", "offers_now", "whatsapp", "phone", "address", "hours", "order_link"]), note].filter(Boolean).join("\n");
 
 /** Openings that need a fact from the client. Without it the AI would have to invent one. */
 const NEEDS: Partial<Record<Opening, (d: Details, note: string) => boolean>> = {
-  offer: (d, note) => { const t = `${said(d, ["offer", "products", "offers_now"])}\n${note}`; return PRICE.test(t) || DISCOUNT.test(t) || FREE.test(t); },
+  offer: (d, note) => { const t = `${said(d, ["offer", "products", "offers_now"])}\n${note}`; return (PRICE.test(t) && !avoidsPrice(d)) || DISCOUNT.test(t) || FREE.test(t); },
   urgency: (d, note) => /\b(till|until|ends?|last date|valid|before)\b/i.test(`${said(d, ["offers_now"])}\n${note}`),
   proof: (d, note) => /\d[\d,]*\s?\+?\s?(?:k\b|years?|clients?|customers?|orders?|reviews?|stars?|teams?|companies|brands)/i.test(`${said(d, ["different"])}\n${note}`),
   before_after: (d, note) => /before\b.{0,20}\bafter/i.test(`${said(d, ["different", "offer"])}\n${note}`),
@@ -27,7 +28,9 @@ const NEEDS: Partial<Record<Opening, (d: Details, note: string) => boolean>> = {
 };
 
 /** The best openings for this client, strongest first: used by several similar businesses, and possible with the client's own facts. */
-export function adIdeas(r: ResearchReport, d: Details, note = ""): AdIdea[] {
+export function adIdeas(r: ResearchReport, details: Details, note = ""): AdIdea[] {
+  const d = currentDetails(details);
+  const tip = (id: Opening) => (id === "offer" && avoidsPrice(d) ? "Put your offer in the first line, without a price." : OPENING[id].tip);
   const running = r.hooks.filter((h) => h.active);
   const all = new Set(running.map((h) => h.competitor)).size;
   const rows = (Object.keys(OPENING) as Opening[]).map((id) => {
@@ -35,13 +38,13 @@ export function adIdeas(r: ResearchReport, d: Details, note = ""): AdIdea[] {
     return { id, users: new Set(mine.map((h) => h.competitor)).size, strong: new Set(r.working.filter((h) => h.type === id).map((h) => h.competitor)).size, days: Math.max(0, ...mine.map((h) => h.days ?? 0)) };
   }).filter((x) => x.users >= 2 && (NEEDS[x.id]?.(d, note) ?? true)).sort((a, b) => b.strong - a.strong || b.users - a.users || b.days - a.days);
   const ideas = rows.slice(0, 4).map((x) => ({
-    id: x.id, tip: OPENING[x.id].tip,
+    id: x.id, tip: tip(x.id),
     why: `${x.users} of ${all} similar businesses open an ad with ${OPENING[x.id].with}.${x.days >= 14 ? ` The longest has run for ${x.days} days, which is a good sign.` : ""}`,
   }));
   // few of them name a price: a gap this client can fill, if we know their prices
   const priced = new Set(r.offers.map((h) => h.competitor)).size;
   if (all >= 5 && priced * 3 <= all && NEEDS.offer!(d, note)) {
-    const gap: AdIdea = { id: "offer", tip: OPENING.offer.tip, why: `Only ${priced} of ${all} similar businesses show a price or an offer, so yours can stand out.` };
+    const gap: AdIdea = { id: "offer", tip: tip("offer"), why: `Only ${priced} of ${all} similar businesses show a price or an offer, so yours can stand out.` };
     return [...ideas.filter((x) => x.id !== "offer").slice(0, 3), gap];
   }
   return ideas;
@@ -69,6 +72,15 @@ const PROMISES: Array<[RegExp, string]> = [
   [/\bno minimum\b|\bno moq\b|\bemi\b|\bcash on delivery\b|\bcod\b/i, "order or payment terms"],
 ];
 
+/** A "free" in the ad with none of the words that stand next to "free" in the client's own facts: a free mockup is not free delivery. */
+function strayFree(text: string, claims: string) {
+  const near = (s: string) => { const w = words(s); return w.flatMap((x, i) => (x === "free" ? [w.slice(Math.max(0, i - 4), i + 5).filter((y) => y.length > 3 && y !== "free")] : [])); };
+  const ours = new Set(near(claims).flat());
+  if (!ours.size) return null; // no "free" in the facts: the promise check above covers it
+  const bad = near(text).find((n) => n.length && !n.some((y) => ours.has(y)));
+  return bad ? `free ${bad.slice(0, 3).join(" ")}` : null;
+}
+
 /** Every run of words found in the competitors' ads, to look an ad's lines up in. */
 export function competitorLines(texts: string[]) {
   return new Set(texts.flatMap((t) => runs(words(t), COPIED)));
@@ -76,18 +88,23 @@ export function competitorLines(texts: string[]) {
 
 /**
  * Why an ad may not be used, in plain words, or [] when it is fine. `claims` is what the client told us, `known` may add
- * their brand profile (numbers from their website count there), `theirs` comes from competitorLines.
+ * their brand profile (numbers from their website count there), `reason` is the line of theirs this ad quotes, and
+ * `theirs` comes from competitorLines.
  */
-export function adProblems(text: string, o: { claims: string; known?: string; theirs: Set<string>; rivals?: string[] }) {
+export function adProblems(text: string, o: { claims: string; known?: string; reason?: string; noPrice?: boolean; theirs: Set<string>; rivals?: string[] }) {
   const out: string[] = [];
   const have = digits(`${o.claims}\n${o.known || ""}`);
   const odd = [...digits(text)].filter((n) => !have.has(n));
   if (odd.length) out.push(`uses a number the client didn't give (${odd.join(", ")})`);
+  if (o.noPrice && PRICE.test(text)) out.push("shows a price, which the client asked us never to do");
+  const claims = `${o.claims}\n${o.reason || ""}`;
   for (const [re, what] of PROMISES) {
     const hit = re.exec(text);
-    if (hit && !re.test(o.claims)) out.push(`promises ${what} the client didn't mention ("${hit[0].trim()}")`);
+    if (hit && !re.test(claims)) out.push(`promises ${what} the client didn't mention ("${hit[0].trim()}")`);
   }
-  const own = new Set(runs(words(o.claims), COPIED));
+  const free = strayFree(text, claims);
+  if (free) out.push(`says something is free that the client didn't ("${free}")`);
+  const own = new Set(runs(words(claims), COPIED));
   const copied = runs(words(text), COPIED).find((x) => o.theirs.has(x) && !own.has(x));
   if (copied) out.push(`repeats a competitor's words ("${copied}")`);
   const flat = ` ${words(text).join(" ")} `, mine = ` ${words(o.claims).join(" ")} `;

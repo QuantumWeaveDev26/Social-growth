@@ -7,6 +7,7 @@ import { mediaUrl } from "@/lib/storage";
 import { fmtDateTime, inr, monthLabel, currentMonth } from "@/lib/format";
 import { adsReady } from "@/lib/metaAds";
 import { adAccountOf, autoDraftsOn, campaignAllowance, ideasFor, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
+import { draftNotes } from "@/lib/adFacts";
 import { approvalValid, needsBuild } from "@/lib/campaignApproval";
 import { generationHeldFor } from "@/lib/jobs";
 import { AdAccountBox } from "./AdAccountBox";
@@ -47,6 +48,7 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
   const busy = camps.some((c) => ["drafting", "creating"].includes(c.status) || c.step);
   const customer = db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
   const ideas = customer ? ideasFor(customer) : [];
+  const notes = customer ? draftNotes(JSON.parse(customer.details || "{}")) : [];
   const auto = autoDraftsOn(), held = generationHeldFor(customerId);
   const ready = adsReady() && !!adAccount && !!conn?.pageId;
 
@@ -72,9 +74,10 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
           <>
             <p className="font-semibold">The next draft will use these ideas from Market research</p>
             <ul className="mt-2 space-y-1.5">{ideas.map((x) => <li key={x.id}>{x.tip} <span className="text-ink-2">{x.why}</span></li>)}</ul>
-            <p className="mt-2 text-ink-2">Only the idea is used. The words come from this client’s own details.</p>
+            <p className="mt-2 text-ink-2">Only the idea is used. The words come from this client’s own details and website.</p>
           </>
         ) : <p>There is nothing to use from Market research yet, so a draft would come only from this client’s own details. Follow the “Next” step in Market research above first.</p>}
+        {notes.map((n) => <p key={n} className="mt-2">{n}</p>)}
         {held && <p className="mt-2 font-semibold text-amber-deep">AI generation is paused. A draft you start now waits until you resume it.</p>}
         <form action={adminSetAutoDrafts} className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3"><Hidden /><input type="hidden" name="on" value={auto ? "0" : "1"} />
           <span className="text-ink-2">{auto ? "On for all clients: every morning, clients with a plan, market research and no campaign yet get a first draft. It uses AI credit." : "Off: a draft starts only when you click. Switch on to draft each new client’s first campaign by itself. It uses AI credit."}</span>

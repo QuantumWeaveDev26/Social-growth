@@ -32,6 +32,7 @@ const { db, schema } = await import("../src/db");
 const { eq } = await import("drizzle-orm");
 const { currentWeek } = await import("../src/lib/format");
 const { adProblems, competitorLines } = await import("../src/lib/adIdeas");
+const { avoidsPrice, draftNotes, outOfSeason, reasonSource, websiteFacts, withoutNumber } = await import("../src/lib/adFacts");
 const { autoFirstDrafts, draftCampaign, ideasFor, setAutoDrafts, startDraft } = await import("../src/lib/campaigns");
 const { setGenerationPaused } = await import("../src/lib/jobs");
 
@@ -49,6 +50,46 @@ no("Bengaluru's No. 1 T-shirt printer", /best or cheapest/);
 no("Looking for branded T-Shirts for your team this month?", /competitor's words/);
 no("Better than PrintMine", /names a competitor/);
 no("Get your tees next day", /fast delivery/);
+
+// ---- the client's own facts: what may be used today, and where a reason comes from
+const profileMd = `Identity
+
+Makes branded teamwear for organisations.
+
+Voice
+
+We sound expert; never vague.
+
+Proof
+
+- Diwali offer: 10% discount on all bulk orders.
+- Website claims/service facts: Free logo mockup in 2 hours; 3-day express dispatch; GST invoices.
+- Example product price entries: Polo T-shirts ₹499–₹699.
+
+Guardrails
+
+- Do not name competitors.
+- Free samples are never promised.`;
+const strict = { different: "We deliver faster than others", offers_now: "Diwali offer 10% discount", avoid: "Don't talk about the price", whatsapp: "9876543210" };
+assert.equal(outOfSeason("Diwali offer", 12), "Diwali");
+assert.equal(outOfSeason("Diwali offer", 10), null);
+assert.ok(avoidsPrice(strict) && !avoidsPrice({ avoid: "No health claims" }));
+const site = websiteFacts(profileMd, strict, 12);
+assert.ok(site.includes("3-day express dispatch") && site.some((x) => x.endsWith("Free logo mockup in 2 hours")));
+assert.ok(!site.some((x) => /₹|10%|vague|samples|competitors/.test(x)), "no price, old offer, tone or rules among the facts");
+assert.ok(websiteFacts(profileMd, {}, 10).some((x) => /10%/.test(x)) , "in season the offer is a fact again");
+assert.equal(reasonSource("Free logo mockup in 2 hours", "", site), "website");
+assert.equal(reasonSource("deliver faster than others", "We deliver faster than others", site), "details");
+assert.equal(reasonSource("Free samples for everyone", "", site), null);
+assert.equal(draftNotes(strict, 12).length, 2);
+const cited = { claims: "Bulk T-shirts", known: profileMd, noPrice: true, theirs: new Set<string>(), reason: "Free logo mockup in 2 hours" };
+assert.deepEqual(adProblems("See your logo on the shirt first.\nFree logo mockup in 2 hours.", cited), []);
+assert.match(adProblems("Free delivery on every order", cited).join(), /free/);
+assert.match(adProblems("Free logo mockup in 2 hours", { ...cited, reason: "" }).join(), /something free/, "a promise must come with the line it is from");
+assert.match(adProblems("Polos at ₹499", cited).join(), /shows a price/);
+assert.equal(withoutNumber("Event on Friday?\nWhatsApp 9876543210 with your sizes.", ["9876543210"]), "Event on Friday?\nWhatsApp us with your sizes.");
+assert.equal(withoutNumber("Call us on +91 98765 43210 today.", ["9876543210"]), "Call us today.");
+assert.equal(withoutNumber("Orders of 100+ pieces", ["9876543210"]), "Orders of 100+ pieces");
 
 // ---- a niche with rivals who open with questions and with who it is for
 const niche = db.insert(schema.researchNiches).values({ name: "Custom T-shirts, Bengaluru", keywords: JSON.stringify(["custom t-shirts bengaluru"]) }).returning().get();
@@ -95,8 +136,30 @@ assert.match(adsOf(row.id)[0].why!, /^Based on your own/);
 answers = [{ name: "Bad", objective: "whatsapp", ads: [ad(null, "Flat 70% off")] }, { ads: [] }];
 await assert.rejects(draftCampaign(startDraft(bare.id).id), /none was kept/);
 
+// ---- a reel is used when videos lead, the reason is shown, and old offers and prices stay out
+const full = db.insert(schema.customers).values({ businessName: "Bulk Tees", status: "active", nicheId: niche.id, websiteUrl: "bulk.example", details: JSON.stringify({ ...strict, offer: "Bulk T-shirts 100+ quantity", offers_now: "Navratri and Diwali offer 10% discount" }) }).returning().get();
+db.insert(schema.brandProfiles).values({ customerId: full.id, version: 1, summary: "x", profileMd: profileMd, pillars: "[]" }).run();
+const item = (topic: string, file: string, caption: string, status = "published") => db.insert(schema.contentItems).values({ customerId: full.id, planId: "p", type: file.endsWith("mp4") ? "reel" : "post", slotAt: new Date(), pillar: "x", brief: JSON.stringify({ topic }), copy: JSON.stringify({ instagram_caption: caption }), mediaPath: file, status }).returning().get();
+const mockups = item("Digital mockup in two hours", "a/m.mp4", "Your logo becomes a digital mockup");
+const boxes = item("Packing boxes", "a/b.mp4", "Cartons sealed and labelled");
+item("Polo prices", "a/p.mp4", "Polos from ₹499");
+const post = item("Stitching", "a/s.png", "Look at the seams");
+const plan = (list: object[]) => ({ name: "Bulk", objective: "whatsapp", duration_days: 14, ads: list });
+const mock = { ...ad("question", "The boss wants to see the logo first?\nFree logo mockup in 2 hours.\nWhatsApp 9876543210 with your logo.", "Mockup in 2 hours"), reason: "Free logo mockup in 2 hours" };
+const fast = { ...ad("audience", "Event teams, the date won't move.\n3-day express dispatch gets shirts there."), reason: "3-day express dispatch" };
+const draftFor = async (list: object[]) => { answers = [plan(list)]; const x = startDraft(full.id); await draftCampaign(x.id); return adsOf(x.id); };
+let made = await draftFor([fast, mock]);
+assert.deepEqual(made.map((a) => [a.kind, a.contentItemId]), [["image", null], ["video", mockups.id]], "the reel goes with the ad about the same thing");
+assert.match(made[1].primaryText!, /\nWhatsApp us with your logo\.$/);
+assert.match(made[1].why!, /“Free logo mockup in 2 hours” \(from the website, please check.*videos, so this one uses a reel/);
+const asked = sent.at(-1)!;
+assert.ok(asked.includes("exactly one ad must reuse a reel") && asked.includes("3-day express dispatch"));
+assert.ok(!asked.includes("Polos from ₹499"), "a reel with a price isn't offered to a client who wants none shown");
+made = await draftFor([{ ...fast, content_item_id: boxes.id }, { ...mock, content_item_id: post.id }]);
+assert.deepEqual(made.map((a) => a.contentItemId), [boxes.id, post.id], "the AI's own choice of reel stays");
+
 // ---- first drafts by themselves
-db.delete(schema.campaigns).run(); db.delete(schema.jobs).run();
+db.delete(schema.campaigns).run(); db.delete(schema.jobs).run(); db.delete(schema.customers).where(eq(schema.customers.id, full.id)).run();
 db.insert(schema.plans).values({ id: "t", name: "T", priceInr: 1, posts: 1, reels: 0, features: "[]", campaigns: 1 } as typeof schema.plans.$inferInsert).run();
 db.insert(schema.subscriptions).values({ customerId: priced.id, planId: "t", status: "active" }).run();
 const queued = () => db.select().from(schema.jobs).all().map((j) => j.type);

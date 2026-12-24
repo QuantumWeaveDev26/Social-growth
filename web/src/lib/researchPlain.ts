@@ -29,6 +29,21 @@ function top(values: string[]) {
   return [...n].sort((a, b) => b[1] - a[1])[0] as [string, number] | undefined;
 }
 
+/** The strongest ad of each business; one that opens in a way we can name comes first when scores tie. */
+function strongest(r: ResearchReport) {
+  const best: HookCard[] = [];
+  for (const h of [...r.working].sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || Number(a.type === "other") - Number(b.type === "other") || (b.days ?? 0) - (a.days ?? 0))) if (!best.some((b) => b.competitor === h.competitor)) best.push(h);
+  return best;
+}
+
+/** Why an ad should be a video, in plain words, or null when videos don't lead. */
+export function videosLead(r: ResearchReport) {
+  const best = strongest(r), running = r.hooks.filter((h) => h.active);
+  const share = (list: HookCard[]) => list.length >= 3 && list.filter((h) => h.format === "video").length * 2 > list.length;
+  if (share(best)) return "Most of the strongest ads from similar businesses are videos";
+  return share(running) ? "Most ads from similar businesses are videos" : null;
+}
+
 export function plainReport(r: ResearchReport) {
   const running = r.hooks.filter((h) => h.active);
   const businesses = new Set(running.map((h) => h.competitor)).size;
@@ -44,9 +59,7 @@ export function plainReport(r: ResearchReport) {
   if (format && FORMAT[format[0]] && format[1] * 2 > running.length) doing.push(`Most of their ads are ${FORMAT[format[0]].is}.`);
   if (businesses) doing.push(priced ? `${priced} of ${businesses} write a price or an offer in the ad.` : "None of them write a price or an offer in the ad.");
 
-  // the strongest ad of each business; one that opens in a way we can name comes first when scores tie
-  const best: HookCard[] = [];
-  for (const h of [...r.working].sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || Number(a.type === "other") - Number(b.type === "other") || (b.days ?? 0) - (a.days ?? 0))) if (!best.some((b) => b.competitor === h.competitor)) best.push(h);
+  const best = strongest(r);
   const bestType = top(best.filter((h) => h.type !== "other").map((h) => h.type));
   const bestFormat = top(best.map((h) => h.format));
 
