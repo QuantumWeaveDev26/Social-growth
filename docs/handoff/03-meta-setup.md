@@ -18,10 +18,13 @@
   - That portfolio has a system user "BrandMint Publisher" (client Pages already assigned) and its own app "BrandMint
     Publisher" (`1796834949116721`). Meta wants the system user and the app in the same portfolio, so use that pair; the
     BrandMint AI app isn't in this portfolio. The token's app doesn't have to be the one clients log in with.
-  - Assign each client ad account to the system user (Manage campaigns), then Generate token. If the ads permissions
-    aren't offered, add the Marketing API use case to that app first. Creating ads also needs that app to be Live.
+  - Working since 24 Dec 2026: the "Create & manage ads with Marketing API" use case was added to the BrandMint Publisher
+    app (without it Meta didn't grant the ads permissions: "(#200) Missing Permissions"), then a new token was generated and saved.
+    "Test Meta ads token" lists Custom teamwear. Don't remove the app's Instagram and Page use cases; posting uses them.
+  - New client: the ad account must be shared with the portfolio, then assigned to the system user (Ad accounts → the
+    account → Assign people → BrandMint Publisher → Manage campaigns). It then shows in the app without a new token.
   - Never click "Revoke tokens" there: the posting token probably belongs to the same system user.
-  - On 24 Dec 2026 the live app had no working ads token: Meta answered "(#200) Missing Permissions".
+  - Not proven yet: `pages_manage_ads` on this token, and creating a real (paused) campaign in a client's account.
 - Guide written earlier (Claude Docs, owner's account): https://claude.ai/artifact/Ag1z8JoBacm5tGQGZJMaWT
 
 ## Client ad accounts (Dec 2026)
