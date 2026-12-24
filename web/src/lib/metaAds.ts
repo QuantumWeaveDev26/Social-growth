@@ -126,6 +126,16 @@ export async function uploadVideo(adAccountId: string, mp4: Buffer, name: string
 
 export type Objective = "whatsapp" | "traffic" | "awareness" | "calls";
 
+/** The WhatsApp numbers Meta knows for a Page: the one on the Page and those its earlier ads in this account used. Read only; what Meta won't tell stays empty. */
+export async function pageWhatsapp(adAccountId: string, pageId: string) {
+  const [page, sets] = await Promise.all([
+    graph<{ whatsapp_number?: string }>(pageId, { fields: "whatsapp_number" }).catch(() => null),
+    graph<{ data: Array<{ promoted_object?: { page_id?: string; whatsapp_phone_number?: string } }> }>(`${act(adAccountId)}/adsets`, { fields: "promoted_object", limit: 100 }).catch(() => null),
+  ]);
+  const used = (sets?.data || []).map((x) => x.promoted_object).filter((p) => p?.page_id === pageId && p.whatsapp_phone_number).map((p) => p!.whatsapp_phone_number!);
+  return { onPage: page?.whatsapp_number || null, usedBefore: [...new Set(used)] };
+}
+
 /** Campaign with a campaign-level daily budget (Advantage campaign budget), created PAUSED. */
 export async function createCampaign(adAccountId: string, o: { name: string; objective: Objective; dailyBudgetInr: number }) {
   const objective = o.objective === "traffic" ? "OUTCOME_TRAFFIC" : o.objective === "awareness" ? "OUTCOME_AWARENESS" : "OUTCOME_ENGAGEMENT";

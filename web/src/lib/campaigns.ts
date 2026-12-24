@@ -15,7 +15,8 @@ import * as ads from "./metaAds";
 import { trendsFor } from "./trends";
 import { clientResearch } from "./research";
 import { adIdeas, adProblems, clientClaims, competitorLines, OWN_FACTS } from "./adIdeas";
-import { adInMeta, approvalValid, fileStamp, needsBuild, settingsFingerprint } from "./campaignApproval";
+import { adInMeta, approvalValid, campaignWhatsapp, fileStamp, needsBuild, settingsFingerprint, whatsappChanged } from "./campaignApproval";
+import { NOT_LINKED, notLinkedMessage, numbersIn, showNumber, whatsappForMeta } from "./whatsappNumber";
 
 type StepFn = (s: string) => void;
 export type Spec = {
@@ -25,6 +26,7 @@ export type Spec = {
   approved_fingerprint?: string; // what exactly was approved (campaignApproval.ts)
   meta_files?: Record<string, string>; // ad id -> stamp of the file that was uploaded to Meta
   cost_usd?: number; // AI credit the draft used (writing + new images)
+  meta_whatsapp?: string; // the number the ad set in Meta opens
   meta_settings?: string; // fingerprint of the settings the campaign was built with in Meta
 };
 export const OBJECTIVES: Record<ads.Objective, string> = {
@@ -233,8 +235,15 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
   const d = JSON.parse(c.details || "{}");
   const items = db.select().from(schema.campaignAds).where(eq(schema.campaignAds.campaignId, campaignId)).all();
   if (!items.length) throw new Error("Add at least one ad creative first");
+  const whatsapp = campaignWhatsapp(camp);
   setCampaign(campaignId, { status: "creating", error: null });
   try {
+    if (s.objective === "whatsapp") {
+      if (!whatsapp) throw new Error(`${d.whatsapp ? `"${d.whatsapp}" doesn't look like one WhatsApp number` : "This client has no WhatsApp number"}. Put the number, with its country code, in their business details, then create the campaign again`);
+      // never send people to another number than the one the client approved in the ad
+      const other = items.flatMap((it) => numbersIn([it.primaryText, it.headline, it.description].join("\n"))).find((n) => n !== whatsapp && n !== whatsappForMeta(d.phone));
+      if (other) throw new Error(`An ad shows the number ${showNumber(other)}, but the client's WhatsApp number is ${showNumber(whatsapp)}. Correct the ad or their business details, and send the campaign for approval again if the ad changes`);
+    }
     step("Checking the ad account");
     const acc = await ads.adAccountInfo(adAccount);
     if (acc.account_status !== 1) throw new Error(`The ad account isn't active in Meta (status ${acc.account_status}); the client may need to add a payment method or fix a restriction`);
@@ -242,8 +251,8 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
     let campaignMetaId = camp.metaCampaignId;
     let adsetId = camp.metaAdsetId;
     const settings = settingsFingerprint(s);
-    if (campaignMetaId && s.meta_settings !== settings) {
-      // the budget, dates or audience changed since it was built: leave the old one paused in Meta and build a new one
+    if (campaignMetaId && (s.meta_settings !== settings || whatsappChanged(camp))) {
+      // the budget, dates, audience or WhatsApp number changed since it was built: leave the old one paused in Meta and build a new one
       step("Replacing the earlier version in Meta");
       await ads.setStatus(campaignMetaId, "PAUSED");
       campaignMetaId = null; adsetId = null;
@@ -255,6 +264,7 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
       step("Creating the campaign (paused)");
       campaignMetaId = await ads.createCampaign(adAccount, { name: `BrandMint · ${camp.name}`, objective: s.objective, dailyBudgetInr: s.daily_budget_inr });
       s.meta_settings = settings;
+      delete s.meta_whatsapp;
       setCampaign(campaignId, { metaCampaignId: campaignMetaId, spec: JSON.stringify(s) });
     }
     if (!adsetId) {
@@ -266,10 +276,18 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
       }
       adsetId = await ads.createAdSet(adAccount, {
         campaignId: campaignMetaId, name: `${camp.name} · audience`, objective: s.objective, pageId: conn.pageId,
-        whatsappNumber: d.whatsapp ? String(d.whatsapp).replace(/[^\d+]/g, "") : undefined,
+        whatsappNumber: whatsapp || undefined,
         start: s.start, end: s.end, cityKeys, ageMin: s.age_min, ageMax: s.age_max, instagram: !!conn.igUserId,
+      }).catch(async (e) => {
+        if (!whatsapp || !(e instanceof ads.AdsError) || !NOT_LINKED.includes(e.subcode ?? 0)) throw e;
+        const known = await ads.pageWhatsapp(adAccount, conn.pageId!);
+        throw new Error(notLinkedMessage({
+          number: whatsapp, pageName: conn.pageName || "of this client", onPage: whatsappForMeta(known.onPage),
+          usedBefore: known.usedBefore.map(whatsappForMeta).filter((n): n is string => !!n),
+        }));
       });
-      setCampaign(campaignId, { metaAdsetId: adsetId });
+      if (whatsapp) s.meta_whatsapp = whatsapp;
+      setCampaign(campaignId, { metaAdsetId: adsetId, spec: JSON.stringify(s) });
     }
     let n = 0;
     for (const it of items) {
@@ -313,7 +331,7 @@ export async function goLive(campaignId: string) {
   if (!camp?.metaCampaignId || !camp.metaAdsetId) throw new Error("Create the campaign in Meta first");
   const items = db.select().from(schema.campaignAds).where(eq(schema.campaignAds.campaignId, campaignId)).all();
   if (!approvalValid(camp, items)) throw new Error("The client hasn't approved this version of the campaign. Send it to them for approval first");
-  if (!items.length || needsBuild(camp, items)) throw new Error("The campaign changed after it was created in Meta. Create it in Meta again, then go live");
+  if (!items.length || needsBuild(camp, items)) throw new Error(whatsappChanged(camp) ? "The client's WhatsApp number changed after this campaign was created in Meta. Create it in Meta again, then go live" : "The campaign changed after it was created in Meta. Create it in Meta again, then go live");
   // ads that were edited or removed here may still be switched on inside the paused campaign
   const keep = new Set(items.map((it) => it.metaAdId));
   for (const a of await ads.campaignAdIds(camp.metaCampaignId)) if (!keep.has(a)) await ads.setStatus(a, "PAUSED");
