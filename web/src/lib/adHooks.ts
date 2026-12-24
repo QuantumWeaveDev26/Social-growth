@@ -20,9 +20,9 @@ export const HOOK_TYPES = {
 export type HookType = keyof typeof HOOK_TYPES;
 
 const DAY = 86400e3;
-const PRICE = /(?:₹|\brs\.?|\binr)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|lakhs?|crores?|cr)\b)?/i;
-const DISCOUNT = /\b(?:flat|up ?to|upto|get|save)?\s*\d{1,2}\s?(?:%|percent)\s*(?:off|discount|cashback)|\bsave\s+(?:₹|rs\.?|inr)\s?\d[\d,]*/i;
-const FREE = /\b(?:buy \d+,? get \d+(?: free)?|bogo|free (?:consultation|trial|demo|class|delivery|shipping|home delivery|visit|quote|estimate|check-?up|gift|sample|site visit|session|assessment|installation)s?|no[- ]cost emi|zero[- ]cost emi|first (?:visit|session|class|order) free)\b/i;
+export const PRICE = /(?:₹|\brs\.?|\binr)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|lakhs?|crores?|cr)\b)?/i;
+export const DISCOUNT = /\b(?:flat|up ?to|upto|get|save)?\s*\d{1,2}\s?(?:%|percent)\s*(?:off|discount|cashback)|\bsave\s+(?:₹|rs\.?|inr)\s?\d[\d,]*/i;
+export const FREE = /\b(?:buy \d+,? get \d+(?: free)?|bogo|free (?:consultation|trial|demo|class|delivery|shipping|home delivery|visit|quote|estimate|check-?up|gift|sample|site visit|session|assessment|installation)s?|no[- ]cost emi|zero[- ]cost emi|first (?:visit|session|class|order) free)\b/i;
 
 /** The opening line people see first: the first line or sentence of the text (or the title when there is no text). */
 export function hookLine(body?: string | null, title?: string | null) {

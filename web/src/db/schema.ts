@@ -273,6 +273,7 @@ export const campaigns = sqliteTable("campaigns", {
   insights: text("insights"), // JSON {spend, impressions, reach, clicks, results, cpr, at}
   error: text("error"),
   step: text("step"), // live progress while creating in Meta
+  auto: integer("auto", { mode: "boolean" }).notNull().default(false), // drafted by the daily run, not by a click
   createdAt: now("created_at"),
   updatedAt: now("updated_at"),
 });
@@ -280,13 +281,14 @@ export const campaigns = sqliteTable("campaigns", {
 export const campaignAds = sqliteTable("campaign_ads", {
   id: id(),
   campaignId: text("campaign_id").notNull(),
-  source: text("source").notNull(), // content (an existing post/reel) | flow (generated for the ad) | upload
+  source: text("source").notNull(), // content (an existing post/reel) | flow or ai (image made for the ad) | upload
   contentItemId: text("content_item_id"),
   mediaPath: text("media_path").notNull(),
   kind: text("kind").notNull().default("image"), // image | video
   primaryText: text("primary_text"),
   headline: text("headline"),
   description: text("description"),
+  why: text("why"), // plain reason shown to the team and the client
   metaCreativeId: text("meta_creative_id"),
   metaAdId: text("meta_ad_id"),
   metaStatus: text("meta_status"),

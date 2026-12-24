@@ -79,6 +79,8 @@ function migrate(d: Database.Database) {
     media_path text not null, kind text not null default 'image', primary_text text, headline text, description text,
     meta_creative_id text, meta_ad_id text, meta_status text, meta_issues text,
     created_at integer not null default (unixepoch() * 1000))`);
+  addCol("campaigns", "auto", "integer not null default 0");
+  addCol("campaign_ads", "why", "text");
   d.exec(`create table if not exists workers (
     id text primary key not null, host text not null, concurrency integer not null,
     active integer not null default 0, started_at integer not null, beat_at integer not null)`);

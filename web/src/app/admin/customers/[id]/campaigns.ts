@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { enqueue } from "@/lib/jobs";
 import { notify } from "@/lib/notify";
 import { saveFile } from "@/lib/storage";
-import { adAccountOf, setAdAccount, startDraft, type Spec } from "@/lib/campaigns";
+import { adAccountOf, setAdAccount, setAutoDrafts, startDraft, type Spec } from "@/lib/campaigns";
 import { adAccountUsers } from "@/lib/adAccounts";
 import { approvalValid, approvedSpec, dropStaleApproval } from "@/lib/campaignApproval";
 
@@ -43,7 +43,14 @@ export async function adminSetAdAccount(_: AdAccountState, fd: FormData): Promis
   return { ok: true, msg: next ? "Ad account saved." : "Ad account removed." };
 }
 
-/** AI drafts a campaign (plan, audience, 2-3 ads; reuses posts or makes new images in Flow). */
+/** Switches automatic first drafts on or off, for every client. */
+export async function adminSetAutoDrafts(fd: FormData) {
+  await requireAdmin();
+  setAutoDrafts(str(fd, "on") === "1");
+  back(str(fd, "customerId"));
+}
+
+/** AI drafts a campaign (plan, audience, 2-3 ads; reuses posts or makes new images). */
 export async function adminDraftCampaign(fd: FormData) {
   await requireAdmin();
   const customerId = str(fd, "customerId");

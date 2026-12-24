@@ -127,7 +127,7 @@ export function ResearchPanel({ customerId }: { customerId: string }) {
     <section className="tnum mt-8 rounded-[14px] bg-sheet p-5 ring-1 ring-line">
       <h2 className="font-bold">Market research</h2>
       <p className="mt-1 max-w-[720px] text-sm text-ink-2">
-        See which ads this client’s competitors run and what seems to work, so you know what to try. For now it is for reading: it doesn’t change posts or campaigns by itself.
+        See which ads this client’s competitors run and what seems to work, so you know what to try. New campaign drafts below use these ideas. It never changes posts or running campaigns.
       </p>
       <AutoRefresh active={running} />
       {run && (run.status === "failed" || run.status === "stopped") && (

@@ -8,9 +8,13 @@ import { chatJson, generateImage } from "./ai";
 import { businessFacts } from "./engine";
 import { knowledgeFor, kbGet } from "./knowledge";
 import { saveFile, readFile } from "./storage";
-import { currentMonth } from "./format";
+import { currentMonth, currentWeek } from "./format";
 import { notify } from "./notify";
+import { enqueue, generationHeldFor } from "./jobs";
 import * as ads from "./metaAds";
+import { trendsFor } from "./trends";
+import { clientResearch } from "./research";
+import { adIdeas, adProblems, clientClaims, competitorLines, OWN_FACTS } from "./adIdeas";
 import { adInMeta, approvalValid, fileStamp, needsBuild, settingsFingerprint } from "./campaignApproval";
 
 type StepFn = (s: string) => void;
@@ -20,6 +24,7 @@ export type Spec = {
   website?: string; audience_note?: string; why?: string; client_approved_at?: string; approved_by?: string;
   approved_fingerprint?: string; // what exactly was approved (campaignApproval.ts)
   meta_files?: Record<string, string>; // ad id -> stamp of the file that was uploaded to Meta
+  cost_usd?: number; // AI credit the draft used (writing + new images)
   meta_settings?: string; // fingerprint of the settings the campaign was built with in Meta
 };
 export const OBJECTIVES: Record<ads.Objective, string> = {
@@ -69,12 +74,47 @@ export function campaignAllowance(customerId: string, month = currentMonth()) {
 }
 
 /** Starts a campaign row the AI fills in (job campaign_draft). */
-export function startDraft(customerId: string, note = "") {
-  const row = db.insert(schema.campaigns).values({ customerId, month: currentMonth(), name: "New campaign", status: "drafting", spec: "{}", clientNote: note || null }).returning().get();
+export function startDraft(customerId: string, note = "", auto = false) {
+  const row = db.insert(schema.campaigns).values({ customerId, month: currentMonth(), name: "New campaign", status: "drafting", spec: "{}", clientNote: note || null, auto }).returning().get();
   return row;
 }
 
-/** Job "campaign_draft": AI writes the plan and ad copy, picks existing posts/reels, makes new ad images in Flow where needed. */
+/** The openings from Market research a draft for this client would use now; empty without research. */
+export function ideasFor(c: typeof schema.customers.$inferSelect, note = "") {
+  const report = clientResearch(c);
+  return report ? adIdeas(report, JSON.parse(c.details || "{}"), note) : [];
+}
+
+type DraftAd = { idea?: string | null; content_item_id?: string | null; visual_brief?: string; on_image_text?: string; primary_text: string; headline: string; description?: string };
+
+/** Fixes ads that copy a competitor or promise something the client never said: one rewrite by the AI, then what still fails is left out. */
+async function safeAds(c: typeof schema.customers.$inferSelect, list: DraftAd[], note: string, profileMd: string, step: StepFn) {
+  const claims = `${c.businessName}\n${clientClaims(JSON.parse(c.details || "{}"), note)}`;
+  const rows = c.nicheId ? db.select({ body: schema.competitorAds.body, title: schema.competitorAds.title }).from(schema.competitorAds).where(eq(schema.competitorAds.nicheId, c.nicheId)).all() : [];
+  const check = {
+    claims, known: profileMd, theirs: competitorLines(rows.flatMap((r) => [r.body || "", r.title || ""])),
+    rivals: c.nicheId ? db.select({ name: schema.competitors.name }).from(schema.competitors).where(and(eq(schema.competitors.nicheId, c.nicheId), eq(schema.competitors.status, "on"))).all().map((r) => r.name) : [],
+  };
+  const problems = (a: DraftAd) => adProblems([a.primary_text, a.headline, a.description, a.content_item_id ? "" : a.on_image_text].filter(Boolean).join("\n"), check);
+  const bad = list.map((a, i) => ({ i, a, why: problems(a) })).filter((x) => x.why.length);
+  if (!bad.length) return { ads: list, costUsd: 0 };
+  step("Fixing ads that promise too much");
+  const { data, costUsd } = await chatJson<{ ads: Array<DraftAd & { n: number }> }>(
+    `You correct Meta ads for a small Indian business. Each ad below breaks a rule. Rewrite only what is needed so it no longer does, keep the same idea and language, and use only the BUSINESS FACTS: no other numbers, prices, offers, deadlines or promises. primary_text 1-3 short lines, headline <= 40 chars, description <= 30 chars, on_image_text 3-8 words. Return JSON {"ads":[{"n","primary_text","headline","description","on_image_text"}]}.`,
+    `${businessFacts(c)}\nADMIN NOTE: ${note || "none"}\n\nADS TO FIX:\n${JSON.stringify(bad.map((x) => ({ n: x.i, broken_rules: x.why, primary_text: x.a.primary_text, headline: x.a.headline, description: x.a.description, on_image_text: x.a.on_image_text })))}`,
+  );
+  const fixed = list.map((a, i) => {
+    const f = bad.some((x) => x.i === i) ? (data.ads || []).find((x) => Number(x.n) === i) : null;
+    return f ? { ...a, primary_text: f.primary_text || a.primary_text, headline: f.headline || a.headline, description: f.description ?? a.description, on_image_text: f.on_image_text ?? a.on_image_text } : a;
+  });
+  return { ads: fixed.filter((a) => !problems(a).length), costUsd };
+}
+
+/**
+ * Job "campaign_draft": AI writes the plan and ad copy from the openings that seem to work for similar businesses,
+ * picks existing posts/reels, makes new ad images where needed. The AI gets those openings as our own descriptions;
+ * competitors' ad texts are never sent to it.
+ */
 export async function draftCampaign(campaignId: string, jobStep: StepFn = () => {}) {
   const step = (m: string) => { jobStep(m); setCampaign(campaignId, { step: m }); };
   const camp = db.select().from(schema.campaigns).where(eq(schema.campaigns.id, campaignId)).get();
@@ -92,16 +132,21 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
     return `- id ${it.id} · ${it.type} · ${it.status} · ${b.topic || b.title || b.file || ""} · "${String(cp.on_image_text || cp.cover_text || "").slice(0, 60)}" · caption: ${String(cp.instagram_caption || "").slice(0, 140).replace(/\n/g, " ")}`;
   }).join("\n");
   const d = JSON.parse(c.details || "{}");
+  const note = camp.clientNote || "";
+  const ideas = ideasFor(c, note);
+  const trends = trendsFor(currentWeek(), d.industry);
+  // a restarted worker runs an unfinished draft again
+  db.delete(schema.campaignAds).where(eq(schema.campaignAds.campaignId, campaignId)).run();
 
   step("Planning the campaign");
   const kb = [knowledgeFor("month_plan"), kbGet("ads") ? `=== META ADS ===\n${kbGet("ads")}` : "", kbGet("creative") ? `=== CREATIVE ===\n${kbGet("creative")}` : ""].filter(Boolean).join("\n\n");
   const { data, costUsd } = await chatJson<{
     name: string; objective: ads.Objective; duration_days: number; locations: string[]; radius_km: number; age_min: number; age_max: number;
     audience_note: string; why: string;
-    ads: Array<{ content_item_id?: string | null; visual_brief?: string; on_image_text?: string; primary_text: string; headline: string; description?: string }>;
+    ads: DraftAd[];
   }>(
-    `${kb}\n\nYou plan ONE Meta (Facebook + Instagram) ad campaign for a small Indian business, run by an agency on the client's ad account. Pick the objective that fits how this business gets customers: "whatsapp" (click-to-WhatsApp, the default when a WhatsApp number is supplied), "calls" (phone calls), "traffic" (only when there is a website/order link worth sending people to), "awareness" (new shop/launch reach). Choose 2-3 ads with DIFFERENT angles. For each ad either reuse a post/reel from the LIBRARY (give its id; prefer ones whose image already shows the product/offer clearly) or give a visual_brief (what a new 4:5 ad image should show, real Indian setting) plus 3-8 word on_image_text. Ad copy: primary_text 1-3 short lines (hook, one concrete reason, the action), headline <= 40 chars, description <= 30 chars. Locations: real cities/areas they serve from the facts (max 3). Only use facts given; no invented offers, prices, guarantees or urgency. Avoid repeating PREVIOUS CAMPAIGNS. Return JSON {"name","objective","duration_days","locations":[],"radius_km","age_min","age_max","audience_note","why","ads":[{"content_item_id","visual_brief","on_image_text","primary_text","headline","description"}]}.\n\nBRAND PROFILE:\n${profile?.profileMd || ""}`,
-    `${businessFacts(c)}\n\nAD BUDGET PER CAMPAIGN (paid by the client to Meta): ₹${allowance.budgetInr || 5000}\nADMIN NOTE: ${camp.clientNote || "none"}\nPREVIOUS CAMPAIGNS:\n${others.map((o) => `- ${o.name}: ${JSON.parse(o.spec).objective}`).join("\n") || "none"}\n\nLIBRARY (existing posts and reels):\n${library || "empty"}`,
+    `${kb}\n\nYou plan ONE Meta (Facebook + Instagram) ad campaign for a small Indian business, run by an agency on the client's ad account. Pick the objective that fits how this business gets customers: "whatsapp" (click-to-WhatsApp, the default when a WhatsApp number is supplied), "calls" (phone calls), "traffic" (only when there is a website/order link worth sending people to), "awareness" (new shop/launch reach). Choose 2-3 ads with DIFFERENT angles. For each ad either reuse a post/reel from the LIBRARY (give its id; prefer ones whose image already shows the product/offer clearly) or give a visual_brief (what a new 4:5 ad image should show, real Indian setting) plus 3-8 word on_image_text. Ad copy: primary_text 1-3 short lines (hook, one concrete reason, the action), headline <= 40 chars, description <= 30 chars. Locations: real cities/areas they serve from the facts (max 3). Only use facts given; no invented offers, prices, numbers, guarantees or urgency. ${ideas.length ? `IDEAS lists ways of opening an ad that similar businesses use. Give each ad a different one, put its id in "idea" and make the first line of primary_text follow it, in this business's own words. Use null when none fits the facts. Never mention a competitor. ` : ""}Avoid repeating PREVIOUS CAMPAIGNS. Return JSON {"name","objective","duration_days","locations":[],"radius_km","age_min","age_max","audience_note","why","ads":[{"idea","content_item_id","visual_brief","on_image_text","primary_text","headline","description"}]}.\n\nBRAND PROFILE:\n${profile?.profileMd || ""}`,
+    `${businessFacts(c)}\n\nAD BUDGET PER CAMPAIGN (paid by the client to Meta): ₹${allowance.budgetInr || 5000}\nADMIN NOTE: ${note || "none"}\n\nIDEAS:\n${ideas.map((x) => `- ${x.id}: ${x.tip} (${x.why})`).join("\n") || "none"}\n\nTRENDING NOW (only if it fits this business):\n${trends || "none supplied"}\n\nPREVIOUS CAMPAIGNS:\n${others.map((o) => `- ${o.name}: ${JSON.parse(o.spec).objective}`).join("\n") || "none"}\n\nLIBRARY (existing posts and reels):\n${library || "empty"}`,
   );
   const days = Math.min(30, Math.max(7, Number(data.duration_days) || 14));
   const total = allowance.budgetInr || 5000;
@@ -113,10 +158,13 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
     age_min: Math.max(18, Number(data.age_min) || 21), age_max: Math.min(65, Number(data.age_max) || 55),
     website: d.order_link || c.websiteUrl || undefined, audience_note: data.audience_note, why: data.why,
   };
+  const safe = await safeAds(c, (data.ads || []).slice(0, 3), note, profile?.profileMd || "", step);
+  s.cost_usd = costUsd + safe.costUsd;
   setCampaign(campaignId, { name: String(data.name || "Campaign").slice(0, 80), spec: JSON.stringify(s), step: null });
+  if (!safe.ads.length) throw new Error("Every ad promised something this client hasn't told us, so none was kept. Add their prices, offers and strengths to the client's details, or write a short brief, then draft again");
 
   let i = 0;
-  for (const a of (data.ads || []).slice(0, 3)) {
+  for (const a of safe.ads) {
     i++;
     const item = a.content_item_id ? content.find((x) => x.id === a.content_item_id) : null;
     let mediaPath = item?.mediaPath || null;
@@ -129,15 +177,46 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
         "4:5",
       );
       mediaPath = saveFile(`${c.id}/campaigns/${campaignId}/ad${i}-${Date.now()}.png`, img.png);
-      kind = "image"; source = "flow";
+      kind = "image"; source = img.engine === "openai" ? "ai" : "flow";
+      s.cost_usd += img.costUsd;
+      setCampaign(campaignId, { spec: JSON.stringify(s) });
     }
     db.insert(schema.campaignAds).values({
       campaignId, source, contentItemId: item?.id ?? null, mediaPath, kind,
       primaryText: a.primary_text, headline: String(a.headline || "").slice(0, 60), description: a.description ? String(a.description).slice(0, 60) : null,
+      why: ideas.find((x) => x.id === a.idea)?.why || OWN_FACTS,
     }).run();
   }
   setCampaign(campaignId, { status: "draft", step: null, error: null });
-  void costUsd;
+  if (camp.auto) for (const a of db.select().from(schema.users).where(eq(schema.users.role, "admin")).all()) notify(null, {
+    kind: "approvals_due", email: true, dedupeKey: `campaign_auto_draft:${campaignId}:${a.id}`, link: `/admin/customers/${c.id}`, cta: "Check the draft",
+    title: `First ad campaign drafted for ${c.businessName}`, body: "It uses their market research. Check the ads, the budget and the dates, then send it to the client for approval. Nothing runs or spends until they approve and you click Go live.",
+  }, a.id);
+}
+
+const AUTO_KEY = "auto_campaign_drafts";
+/** Admin → client → Meta ad campaigns: draft every new client's first campaign without a click. Off until the team switches it on, because drafts use AI credit. */
+export const autoDraftsOn = () => db.select().from(schema.kv).where(eq(schema.kv.key, AUTO_KEY)).get()?.value === "1";
+export function setAutoDrafts(on: boolean) {
+  const value = on ? "1" : "0";
+  db.insert(schema.kv).values({ key: AUTO_KEY, value }).onConflictDoUpdate({ target: schema.kv.key, set: { value } }).run();
+}
+
+/** Daily: drafts the first campaign of each paying client who has market research and no campaign yet. Drafts only; people do the rest. */
+export function autoFirstDrafts() {
+  if (!autoDraftsOn()) return { drafted: 0, reason: "switched off" };
+  let drafted = 0;
+  for (const c of db.select().from(schema.customers).where(and(eq(schema.customers.status, "active"), isNotNull(schema.customers.nicheId))).all()) {
+    if (generationHeldFor(c.id)) continue; // don't pile up drafts that would all spend at once on resume
+    const sub = db.select({ status: schema.subscriptions.status }).from(schema.subscriptions).where(eq(schema.subscriptions.customerId, c.id)).get();
+    if (sub?.status !== "active" || !campaignAllowance(c.id).included) continue;
+    if (db.select({ id: schema.campaigns.id }).from(schema.campaigns).where(eq(schema.campaigns.customerId, c.id)).get()) continue;
+    if (!ideasFor(c).length) continue;
+    const row = startDraft(c.id, "", true);
+    enqueue("campaign_draft", { campaignId: row.id }, { customerId: c.id });
+    drafted++;
+  }
+  return { drafted };
 }
 
 /** Job "campaign_create": builds the campaign in the client's ad account, everything PAUSED. Resumable. */
