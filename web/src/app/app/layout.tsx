@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { planContents } from "@/lib/plans";
-import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target, Megaphone, Images } from "lucide-react";
+import { LayoutGrid, CalendarClock, Fingerprint, Store, Settings2, LogOut, Activity, Bell, Receipt, UserRound, Target, Megaphone, Images, Telescope } from "lucide-react";
 import { unreadCount } from "@/lib/notify";
 import { daysLeft } from "@/lib/billing";
 import { ActivityPill } from "@/components/ActivityPanel";
@@ -11,6 +11,7 @@ import { NavLink } from "@/components/NavLink";
 import { MobileNav } from "@/components/MobileNav";
 import { signOut } from "../(auth)/actions";
 import { and } from "drizzle-orm";
+import { hasResearch } from "@/lib/research";
 import { trialOf, trialDaysLeft } from "@/lib/trial";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <nav className="mt-6 space-y-1" aria-label="Studio">
         {!managed && <NavLink href="/app" exact icon={<LayoutGrid className="size-[18px]" aria-hidden />}>Proof sheet</NavLink>}
         <NavLink href="/app/schedule" icon={<CalendarClock className="size-[18px]" aria-hidden />}>Schedule</NavLink>
+        {hasResearch(customer.nicheId) && <NavLink href="/app/research" icon={<Telescope className="size-[18px]" aria-hidden />}>Market research</NavLink>}
         {campaignCount > 0 && <NavLink href="/app/campaigns" icon={<Megaphone className="size-[18px]" aria-hidden />}>Ad campaigns</NavLink>}
         {(trial || leadCount > 0) && <NavLink href="/app/leads" icon={<Target className="size-[18px]" aria-hidden />}>Leads</NavLink>}
         <NavLink href="/app/activity" icon={<Activity className="size-[18px]" aria-hidden />}>Activity</NavLink>
