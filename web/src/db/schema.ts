@@ -335,7 +335,7 @@ export const competitors = sqliteTable("competitors", {
   metaPageId: text("meta_page_id"),
   website: text("website"), // host only, used for the Google library (it can't be searched by topic)
   category: text("category"), // the Facebook Page's own category, e.g. "Clothing (Brand)"
-  source: text("source").notNull().default("ads"), // ads (seen in a keyword search) | manual
+  source: text("source").notNull().default("ads"), // ads (seen in a keyword search) | kept (the team confirmed it) | manual (the team typed it in)
   status: text("status").notNull().default("review"), // review (keyword searches also find unrelated ads) | on (in reports and scores) | hidden
   createdAt: now("created_at"),
 });
