@@ -95,6 +95,19 @@ export async function systemUserPages(): Promise<FbPage[]> {
   return pages;
 }
 
+/** The business portfolio a Page belongs to. undefined = Meta wouldn't say, null = the Page is in no portfolio. */
+export async function pageBusiness(pageId: string, tokens: string[]): Promise<{ id: string; name: string } | null | undefined> {
+  let answered = false;
+  for (const token of tokens.filter(Boolean)) {
+    try {
+      const r = await g<{ id: string; business?: { id: string; name: string } }>(`${FB_GRAPH()}/${pageId}?fields=id,business&access_token=${encodeURIComponent(token)}`);
+      if (r.business) return r.business;
+      answered = true;
+    } catch { /* this token can't see it; try the next one */ }
+  }
+  return answered ? null : undefined;
+}
+
 // ---------------------------------------------------------------- Instagram Login (Instagram-only accounts)
 export const igRedirect = () => `${appUrl()}/api/meta/instagram/callback`;
 

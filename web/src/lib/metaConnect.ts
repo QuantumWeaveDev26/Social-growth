@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { seal } from "./crypto";
+import { enqueue } from "./jobs";
 import type { FbPage } from "./meta";
 
 type Customer = typeof schema.customers.$inferSelect;
@@ -25,4 +26,5 @@ export function saveConnection(customerId: string, v: Partial<typeof schema.meta
 
 export function savePage(customerId: string, metaUserId: string, p: FbPage) {
   saveConnection(customerId, { mode: "live", kind: "facebook", metaUserId, pageId: p.id, pageName: p.name, igUserId: p.igId, igUsername: p.igUsername, token: p.token });
+  enqueue("find_ad_account", { customerId }, { customerId });
 }
