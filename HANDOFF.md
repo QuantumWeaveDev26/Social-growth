@@ -124,7 +124,8 @@ trial pulls future posts back to drafts. Nothing is ever sent to a lead by the s
 
 ### Images, video, writing
 Images + videos via Google Flow through Flow Automator (`FLOW_API_URL` + member key; or Admin → Settings). Falls back to
-OpenAI images (`gpt-image-1`) via the gateway. Writing via OpenAI through the gateway (`AI_TEXT_MODEL`). Voice ElevenLabs
+OpenAI images (`gpt-image-2.6-flare`) via the gateway. Writing via OpenAI through the gateway (`AI_TEXT_MODEL`, default
+`gpt-6.1-terra`). Models, prices and replacements for retired models: `src/lib/models.ts`. Voice ElevenLabs
 `eleven_v4`, voice Sarah. Knowledge bank: Admin → Knowledge (sections incl. `creative` = QW creative intelligence and
 `ads` = Meta Growth), fed into every writing step. Reels: scene images one at a time, voiceover length check.
 
