@@ -12,12 +12,16 @@
 - **Managed clients** use a Business Manager **system user** token (`META_SYSTEM_USER_TOKEN`, never expires) with
   pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish,
   business_management. Assign each client Page + IG account to the system user. Keep the app in Live mode.
-- **Ads:** Admin → Settings "Meta ads token" = a system user with ads_management, ads_read, pages_manage_ads and
-  business_management, assigned to the client ad accounts and Pages. It must be made in the **BrandMint AI** portfolio (business id
-  `1157333117463456`), which the clients share their ad accounts with, not in Vision Impact: Shreedhar, 24 Dec 2026. Meta needs the BrandMint AI app to be in
-  that portfolio too (Business settings → Accounts → Apps; if missing, "Request access to an app ID", which an admin
-  of the owning portfolio approves). Make a new token; don't revoke the posting token (`META_SYSTEM_USER_TOKEN`), publishing uses it.
-  On 24 Dec the live app had no working ads token: Meta answered "(#200) Missing Permissions".
+- **Ads:** Admin → Settings "Meta ads token" = a system user token with ads_management, ads_read, pages_manage_ads,
+  pages_show_list, pages_read_engagement and business_management. Make it in the **BrandMint AI** portfolio (business id
+  `1157333117463456`), which the clients share their ad accounts with, not in Vision Impact.
+  - That portfolio has a system user "BrandMint Publisher" (client Pages already assigned) and its own app "BrandMint
+    Publisher" (`1796834949116721`). Meta wants the system user and the app in the same portfolio, so use that pair; the
+    BrandMint AI app isn't in this portfolio. The token's app doesn't have to be the one clients log in with.
+  - Assign each client ad account to the system user (Manage campaigns), then Generate token. If the ads permissions
+    aren't offered, add the Marketing API use case to that app first. Creating ads also needs that app to be Live.
+  - Never click "Revoke tokens" there: the posting token probably belongs to the same system user.
+  - On 24 Dec 2026 the live app had no working ads token: Meta answered "(#200) Missing Permissions".
 - Guide written earlier (Claude Docs, owner's account): https://claude.ai/artifact/Ag1z8JoBacm5tGQGZJMaWT
 
 ## Client ad accounts (Dec 2026)
