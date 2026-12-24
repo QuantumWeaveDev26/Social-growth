@@ -12,8 +12,12 @@
 - **Managed clients** use a Business Manager **system user** token (`META_SYSTEM_USER_TOKEN`, never expires) with
   pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish,
   business_management. Assign each client Page + IG account to the system user. Keep the app in Live mode.
-- **Ads:** Admin → Settings "Meta ads token" = a system user in the Vision Impact portfolio with ads_management,
-  ads_read, pages_manage_ads, business_management, assigned to client ad accounts and Pages via partner access.
+- **Ads:** Admin → Settings "Meta ads token" = a system user with ads_management, ads_read, pages_manage_ads and
+  business_management, assigned to the client ad accounts and Pages. It must be made in the **BrandMint AI** portfolio (business id
+  `1157333117463456`), which the clients share their ad accounts with, not in Vision Impact: Shreedhar, 24 Dec 2026. Meta needs the BrandMint AI app to be in
+  that portfolio too (Business settings → Accounts → Apps; if missing, "Request access to an app ID", which an admin
+  of the owning portfolio approves). Make a new token; don't revoke the posting token (`META_SYSTEM_USER_TOKEN`), publishing uses it.
+  On 24 Dec the live app had no working ads token: Meta answered "(#200) Missing Permissions".
 - Guide written earlier (Claude Docs, owner's account): https://claude.ai/artifact/Ag1z8JoBacm5tGQGZJMaWT
 
 ## Client ad accounts (Dec 2026)
@@ -28,8 +32,8 @@ What the app does now (`web/src/lib/adAccounts.ts`, read only):
   from there, it is active and it never advertised another Page. Everything else waits for a person to confirm.
 - A person's choice, or clearing the account, is never overridden. Changing the account makes built campaigns need
   "Create in Meta" again.
-- Nothing shared: the page shows the steps for the client. The business ID shown is `META_BUSINESS_ID`, default Vision
-  Impact. After sharing, the account must also be assigned to our system user.
+- Nothing shared: the page shows the steps for the client. The business ID shown is the BrandMint AI portfolio
+  (`META_BUSINESS_ID` overrides it). After sharing, the account must also be assigned to our system user.
 - Offline checks: `npx tsx scripts/test-ad-accounts.mts`.
 
 ## Full version: ad account in the same connect step (not built, needs Meta's approval)

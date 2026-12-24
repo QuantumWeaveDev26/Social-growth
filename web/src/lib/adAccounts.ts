@@ -13,8 +13,9 @@ import { pageBusiness } from "./meta";
 import { adsReady, adsToken, listAdAccounts, type AdAccount } from "./metaAds";
 import { adAccountOf, setAdAccount } from "./campaigns";
 
-/** Our own portfolio (Vision Impact): the ID clients enter to share their ad account with us. */
-export const agencyBusinessId = () => process.env.META_BUSINESS_ID || "1838532116570701";
+/** Our "BrandMint AI" portfolio, which holds the clients' accounts: the ID clients enter to share with us. */
+export const agencyBusinessId = () => process.env.META_BUSINESS_ID || "1157333117463456";
+const VISION_IMPACT = "1838532116570701"; // also ours, but clients don't share with it
 
 export const ACCOUNT_STATUS: Record<number, string> = {
   1: "active", 2: "disabled", 3: "unpaid balance", 7: "in risk review", 8: "payment pending", 9: "in grace period", 100: "closing", 101: "closed",
@@ -45,7 +46,7 @@ const words = (s: string | null) => (s || "").toLowerCase().normalize("NFKD").re
 
 /** Pure ranking, best first. Only one account can ever be "certain". */
 export function matchAccounts(accounts: AdAccount[], f: Facts): AccountMatch[] {
-  const portfolio = f.pageBusinessId && f.pageBusinessId !== agencyBusinessId() ? f.pageBusinessId : null;
+  const portfolio = f.pageBusinessId && ![agencyBusinessId(), VISION_IMPACT].includes(f.pageBusinessId) ? f.pageBusinessId : null;
   const fromPortfolio = portfolio ? accounts.filter((a) => a.business?.id === portfolio) : [];
   const names = [words(f.businessName), words(f.pageName)].filter((n) => n.length >= 4);
   const rank = { certain: 0, likely: 1, none: 2 };
