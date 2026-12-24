@@ -9,6 +9,7 @@ import fs from "node:fs";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { absPath } from "./storage";
+import { whatsappForMeta } from "./whatsappNumber";
 import type { Spec } from "./campaigns";
 
 type Campaign = typeof schema.campaigns.$inferSelect;
@@ -43,9 +44,22 @@ export function approvalValid(c: Campaign, ads?: Ad[]) {
 /** True when this ad was uploaded to Meta with the file it has now. */
 export const adInMeta = (s: Spec, a: Ad) => !!a.metaAdId && s.meta_files?.[a.id] === fileStamp(a.mediaPath);
 
+/** The number a WhatsApp campaign opens, in Meta's form; null for other goals or when the client gave no clear number. */
+export function campaignWhatsapp(c: Pick<Campaign, "customerId" | "spec">) {
+  if (parse(c).objective !== "whatsapp") return null;
+  const row = db.select({ details: schema.customers.details }).from(schema.customers).where(eq(schema.customers.id, c.customerId)).get();
+  return whatsappForMeta(JSON.parse(row?.details || "{}").whatsapp);
+}
+
+/** True when the ad set in Meta opens another number than the client's details have now. */
+export function whatsappChanged(c: Campaign) {
+  const built = parse(c).meta_whatsapp;
+  return !!built && parse(c).objective === "whatsapp" && built !== campaignWhatsapp(c);
+}
+
 /** True when what's in Meta doesn't match the plan and ads here (settings changed, or ads not uploaded yet). */
 export function needsBuild(c: Campaign, ads: Ad[] = adsOf(c.id)) {
-  return !c.metaCampaignId || !c.metaAdsetId || parse(c).meta_settings !== settingsFingerprint(parse(c)) || ads.some((a) => !adInMeta(parse(c), a));
+  return !c.metaCampaignId || !c.metaAdsetId || parse(c).meta_settings !== settingsFingerprint(parse(c)) || whatsappChanged(c) || ads.some((a) => !adInMeta(parse(c), a));
 }
 
 /** Records an approval of the campaign as it is now. */
