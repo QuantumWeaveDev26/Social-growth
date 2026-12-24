@@ -32,7 +32,7 @@ The bundled `dev.db` and `storage/` hold the demo customer "Cardamom & Co. Baker
 | Business details and brand kit | steps 2–3 | Form, logo upload, colours and posting times (IST). |
 | Brand profile | worker `brand_profile` job | Reads the form and website, uses `src/playbooks/saas/brand_profile.md`. Owner confirms or corrects it. |
 | Month plan | worker `plan_month` job | Exact quota from the plan (posts + reels), no repeated topics, spread across the month at the posting times. |
-| Each post | worker `generate_item` job | Copy, then editor pass with automatic checks, then gpt-image-1.5 image, then logo composited with sharp. |
+| Each post | worker `generate_item` job | Copy, then editor pass with automatic checks, then gpt-image-2.6-flare image, then logo composited with sharp. |
 | Each reel | same job | 4 scene images, ElevenLabs v4 voice (Sarah) with word timings, then Remotion render with captions. |
 | Approval | `/app` and `/app/items/[id]` | Approve, approve all, or "remake with my note". Notes feed the next version. Revisions per item come from the plan. |
 | Publishing | worker, every 30 s | Approved items whose time has come go to the Facebook Page and Instagram via the Graph API. With no Meta keys it simulates. |

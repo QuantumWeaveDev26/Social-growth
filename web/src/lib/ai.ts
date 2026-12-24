@@ -2,6 +2,8 @@
  * AI gateway. All model calls go through the n8n Asset API, which holds the
  * OpenAI and ElevenLabs keys. Swap AI_GATEWAY_URL for direct provider calls later.
  */
+import { IMAGE_FALLBACK, imageModel, isReasoning, textModel, tokenCost } from "./models";
+
 const URL_ = () => process.env.AI_GATEWAY_URL || "";
 const KEY = () => process.env.AI_GATEWAY_KEY || "";
 
@@ -24,6 +26,14 @@ async function gateway<T>(body: Record<string, unknown>, timeoutMs = 300_000): P
 
 export type ChatUsage = { prompt_tokens?: number; completion_tokens?: number };
 
+type ChatReply = { content: string | null; usage: ChatUsage | null; error: unknown };
+/** One chat call. If the model refuses JSON mode, asks again without it (the prompts already ask for JSON). */
+async function chat(request: Record<string, unknown>): Promise<ChatReply> {
+  const r = await gateway<ChatReply>({ type: "chat", request });
+  if (r.content || !/response_format|json_object/i.test(JSON.stringify(r.error || ""))) return r;
+  return gateway<ChatReply>({ type: "chat", request: { ...request, response_format: undefined } });
+}
+
 /** Chat completion that must return a JSON object. */
 const parseJson = <T,>(raw: string): T => {
   const cleaned = raw.replace(/\s*—\s*/g, ", ");
@@ -38,7 +48,7 @@ const parseJson = <T,>(raw: string): T => {
 export async function chatJson<T = Record<string, unknown>>(system: string, user: string, opts: { model?: string; engine?: "openai" } = {}): Promise<{ data: T; costUsd: number; engine: string }> {
   let last: unknown;
   for (let attempt = 1; attempt <= 3; attempt++) {
-    try { return { ...(await openaiJson<T>(system, user, opts)), engine: opts.model || process.env.AI_TEXT_MODEL || "gpt-5-mini" }; }
+    try { return { ...(await openaiJson<T>(system, user, opts)), engine: textModel(opts.model) }; }
     catch (e) {
       last = e;
       const msg = e instanceof Error ? e.message : String(e);
@@ -51,7 +61,7 @@ export async function chatJson<T = Record<string, unknown>>(system: string, user
 }
 
 async function openaiJson<T>(system: string, user: string, opts: { model?: string } = {}): Promise<{ data: T; costUsd: number }> {
-  const model = opts.model || process.env.AI_TEXT_MODEL || "gpt-5-mini";
+  const model = textModel(opts.model);
   const request: Record<string, unknown> = {
     model,
     response_format: { type: "json_object" },
@@ -60,15 +70,13 @@ async function openaiJson<T>(system: string, user: string, opts: { model?: strin
       { role: "user", content: user },
     ],
   };
-  if (/^(gpt-5|o\d)/.test(model)) request.max_completion_tokens = 30000;
+  if (isReasoning(model)) request.max_completion_tokens = 30000;
   else request.temperature = 0.7;
-  const r = await gateway<{ content: string | null; usage: ChatUsage | null; error: unknown }>({ type: "chat", request });
+  const r = await chat(request);
   if (!r.content) throw new Error("Model returned no content: " + JSON.stringify(r.error).slice(0, 300));
   const data = parseJson<T>(r.content);
   const u = r.usage || {};
-  // approximate list prices per 1M tokens (gpt-5-mini: $0.25 in / $2 out; gpt-5: $1.25 / $10)
-  const [pin, pout] = model.startsWith("gpt-5-mini") ? [0.25, 2] : [1.25, 10];
-  const costUsd = ((u.prompt_tokens || 0) * pin + (u.completion_tokens || 0) * pout) / 1e6;
+  const costUsd = tokenCost(model, u.prompt_tokens, u.completion_tokens);
   return { data, costUsd };
 }
 
@@ -76,7 +84,7 @@ async function openaiJson<T>(system: string, user: string, opts: { model?: strin
  * JSON answer from a model that can SEE images (JPEG buffers): OpenAI through the gateway (image_url data URLs). Used to write captions for ready-made posts and reels.
  */
 export async function visionJson<T = Record<string, unknown>>(system: string, user: string, images: Buffer[]): Promise<{ data: T; costUsd: number; engine: string }> {
-  const model = process.env.AI_TEXT_MODEL || "gpt-5-mini";
+  const model = textModel();
   const request: Record<string, unknown> = {
     model, response_format: { type: "json_object" },
     messages: [
@@ -84,11 +92,11 @@ export async function visionJson<T = Record<string, unknown>>(system: string, us
       { role: "user", content: [{ type: "text", text: user }, ...images.map((b) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b.toString("base64")}`, detail: "low" } }))] },
     ],
   };
-  if (/^(gpt-5|o\d)/.test(model)) request.max_completion_tokens = 16000;
-  const r = await gateway<{ content: string | null; usage: ChatUsage | null; error: unknown }>({ type: "chat", request });
+  if (isReasoning(model)) request.max_completion_tokens = 16000;
+  const r = await chat(request);
   if (!r.content) throw new Error("Model returned no content: " + JSON.stringify(r.error).slice(0, 300));
   const u = r.usage || {};
-  return { data: parseJson<T>(r.content), costUsd: ((u.prompt_tokens || 0) * 0.25 + (u.completion_tokens || 0) * 2) / 1e6, engine: model };
+  return { data: parseJson<T>(r.content), costUsd: tokenCost(model, u.prompt_tokens, u.completion_tokens), engine: model };
 }
 
 export type ImageSize = "1024x1024" | "1024x1536" | "1536x1024" | "4:5";
@@ -118,15 +126,15 @@ async function rawImage(prompt: string, size: ImageSize, o: { refs?: Buffer[]; r
     }
   }
   const oaSize = size === "4:5" ? "1024x1536" : size;
-  const model = process.env.AI_IMAGE_MODEL || "gpt-image-1";
+  const model = imageModel();
   let r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model, quality: "high" });
-  // the configured model isn't available on this OpenAI account: fall back to the standard image model
-  if (!r.b64 && model !== "gpt-image-1" && /does not exist|invalid_value|model/i.test(JSON.stringify(r.error || ""))) {
-    console.error(`OpenAI image model ${model} unavailable, retrying with gpt-image-1`);
-    r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model: "gpt-image-1", quality: "high" });
+  // the configured model isn't available on this OpenAI account: try the fallback image model
+  if (!r.b64 && model !== IMAGE_FALLBACK && /does not exist|invalid_value|model/i.test(JSON.stringify(r.error || ""))) {
+    console.error(`OpenAI image model ${model} unavailable, retrying with ${IMAGE_FALLBACK}`);
+    r = await gateway<{ b64: string | null; error: unknown }>({ type: "image", prompt, size: oaSize, model: IMAGE_FALLBACK, quality: "high" });
   }
   if (!r.b64) throw new Error("Image generation failed: " + JSON.stringify(r.error).slice(0, 300));
-  // gpt-image-1.5 high quality list prices: $0.133 square, $0.200 tall/wide
+  // estimate from gpt-image-1.5 (high): OpenAI bills newer image models per token and lists no per-image price
   return { png: Buffer.from(r.b64, "base64"), costUsd: oaSize === "1024x1024" ? 0.133 : 0.2, engine: "openai" };
 }
 

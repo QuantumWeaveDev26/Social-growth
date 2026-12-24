@@ -14,6 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { businessFacts } from "./engine";
 import { chatJson } from "./ai";
+import { leadsModel, tokenCost } from "./models";
 import { knowledgeFor } from "./knowledge";
 import { getSetting } from "./secrets";
 
@@ -79,7 +80,7 @@ export const leadsEngine = () => "openai" as const;
 export const leadsReady = () => !!getSetting("OPENAI_API_KEY");
 
 async function searchOpenAI(prompt: string) {
-  const model = process.env.LEADS_OPENAI_MODEL || "gpt-5";
+  const model = leadsModel();
   const res = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${getSetting("OPENAI_API_KEY")}`, "Content-Type": "application/json" },
@@ -90,7 +91,7 @@ async function searchOpenAI(prompt: string) {
   if (!res.ok) throw new Error(`OpenAI ${res.status}: ${JSON.stringify(j.error || j).slice(0, 300)}`);
   const text: string = j.output_text || (j.output || []).flatMap((o: { content?: Array<{ text?: string }> }) => (o.content || []).map((c) => c.text || "")).join("");
   const u = j.usage || {};
-  const costUsd = ((u.input_tokens || 0) * 1.25 + (u.output_tokens || 0) * 10) / 1e6 + 0.03; // + web search calls (approx.)
+  const costUsd = tokenCost(model, u.input_tokens, u.output_tokens) + 0.03; // + web search calls (approx.)
   return { text, costUsd, engine: `openai:${model}` };
 }
 
