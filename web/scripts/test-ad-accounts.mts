@@ -12,7 +12,7 @@ process.env.TOKEN_KEY = "0".repeat(64);
 process.env.META_ADS_TOKEN = "test-token";
 execFileSync("npx", ["drizzle-kit", "push", "--force"], { env: process.env, stdio: "ignore" }); // the temporary database only
 
-const OURS = "1838532116570701";
+const OURS = "1157333117463456";
 let shared: Array<Record<string, unknown>> = [];
 let pageBiz: Record<string, string | null> = {}; // null = Meta refuses to say
 let refusePromoted = false;
@@ -65,6 +65,7 @@ const cases: Array<[string, Parameters<typeof run>[0], string | null, string]> =
   ["already advertised this Page", { accounts: [acc("act_1", "X", "B1", ["P1"])], biz: { P1: "B1" } }, "act_1", "certain"],
   ["two accounts in the portfolio", { accounts: [mine, acc("act_2", "Second", "B1")], biz: { P1: "B1" } }, null, "likely"],
   ["our own portfolio", { accounts: [acc("act_1", "BrandMint", OURS)], biz: { P1: OURS } }, null, "none"],
+  ["Vision Impact portfolio", { accounts: [acc("act_1", "X", "1838532116570701")], biz: { P1: "1838532116570701" } }, null, "none"],
   ["account advertised another Page", { accounts: [acc("act_1", "X", "B1", ["P1", "P7"])], biz: { P1: "B1" } }, null, "likely"],
   ["advertised Pages unknown", { accounts: [mine], biz: { P1: "B1" }, noPromoted: true }, null, "likely"],
   ["another client's Page in the portfolio", { accounts: [mine], biz: { P1: "B1", P2: "B1" }, other: { page: "P2" } }, null, "likely"],

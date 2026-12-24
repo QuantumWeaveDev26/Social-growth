@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { adsReady } from "@/lib/metaAds";
+import { AdsError, adsReady } from "@/lib/metaAds";
 import { ACCOUNT_STATUS, agencyBusinessId, findAdAccounts, type AccountMatch } from "@/lib/adAccounts";
 import { AdAccountForm } from "./AdAccountForm";
 
@@ -17,8 +17,11 @@ export async function AdAccountBox({ customerId }: { customerId: string }) {
   const current = d.ad_account_id || null;
   const canLook = adsReady() && !!conn?.pageId && conn.mode === "live";
 
-  let accounts: AccountMatch[] = [], err = "";
-  if (canLook) try { accounts = await findAdAccounts(customerId); } catch (e) { err = e instanceof Error ? e.message : String(e); }
+  let accounts: AccountMatch[] = [], err = "", noAdsPermission = false;
+  if (canLook) try { accounts = await findAdAccounts(customerId); } catch (e) {
+    err = e instanceof Error ? e.message : String(e);
+    noAdsPermission = e instanceof AdsError && e.code === 200;
+  }
 
   const now = accounts.find((a) => a.id === current);
   const suggested = accounts.filter((a) => a.level !== "none");
@@ -41,7 +44,7 @@ export async function AdAccountBox({ customerId }: { customerId: string }) {
         </p>
       )}
       {!conn?.pageId && <p className="mt-1 text-ink-2">Connect the client’s Facebook Page first, then the ad account is looked up here.</p>}
-      {err && <p className="mt-1 text-red-700">Couldn’t look up ad accounts: {err}</p>}
+      {err && <p className="mt-1 text-red-700">{noAdsPermission ? "The Meta token has no ads permission, so ad accounts can’t be looked up. Add a Meta ads token in Admin → Settings." : `Couldn’t look up ad accounts: ${err}`}</p>}
 
       {accounts.length > 0 && (
         <AdAccountForm key={`pick-${current}`} customerId={customerId} current={preselect}

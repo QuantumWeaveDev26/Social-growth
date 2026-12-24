@@ -44,6 +44,19 @@ export async function graph<T = Record<string, unknown>>(path: string, params: P
 
 const act = (id: string) => (id.startsWith("act_") ? id : `act_${id.replace(/\D/g, "")}`);
 
+const NEEDED = ["ads_management", "ads_read", "pages_manage_ads", "pages_show_list", "pages_read_engagement", "business_management"];
+
+/** Permissions the ads token still lacks, and the Meta app and system user it was made with (read only, never the token). */
+export async function adsTokenCheck() {
+  const [perms, me, app] = await Promise.all([
+    graph<{ data: Array<{ permission: string; status: string }> }>("me/permissions", { limit: 200 }),
+    graph<{ name?: string }>("me", { fields: "name" }).catch(() => null),
+    graph<{ name?: string }>("app", { fields: "name" }).catch(() => null),
+  ]);
+  const granted = new Set(perms.data.filter((p) => p.status === "granted").map((p) => p.permission));
+  return { missing: NEEDED.filter((p) => !granted.has(p)), madeWith: `system user ${me?.name || "unknown"}, app ${app?.name || "unknown"}` };
+}
+
 export type AdAccount = {
   id: string; name: string; account_status: number; currency: string; business?: { id: string; name: string };
   /** Pages this account has advertised so far; null when Meta didn't give the full list. */

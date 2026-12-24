@@ -12,8 +12,19 @@
 - **Managed clients** use a Business Manager **system user** token (`META_SYSTEM_USER_TOKEN`, never expires) with
   pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish,
   business_management. Assign each client Page + IG account to the system user. Keep the app in Live mode.
-- **Ads:** Admin → Settings "Meta ads token" = a system user in the Vision Impact portfolio with ads_management,
-  ads_read, pages_manage_ads, business_management, assigned to client ad accounts and Pages via partner access.
+- **Ads:** Admin → Settings "Meta ads token" = a system user token with ads_management, ads_read, pages_manage_ads,
+  pages_show_list, pages_read_engagement and business_management. Make it in the **BrandMint AI** portfolio (business id
+  `1157333117463456`), which the clients share their ad accounts with, not in Vision Impact.
+  - That portfolio has a system user "BrandMint Publisher" (client Pages already assigned) and its own app "BrandMint
+    Publisher" (`1796834949116721`). Meta wants the system user and the app in the same portfolio, so use that pair; the
+    BrandMint AI app isn't in this portfolio. The token's app doesn't have to be the one clients log in with.
+  - Working since 24 Dec 2026: the "Create & manage ads with Marketing API" use case was added to the BrandMint Publisher
+    app (without it Meta didn't grant the ads permissions: "(#200) Missing Permissions"), then a new token was generated and saved.
+    "Test Meta ads token" lists Custom teamwear. Don't remove the app's Instagram and Page use cases; posting uses them.
+  - New client: the ad account must be shared with the portfolio, then assigned to the system user (Ad accounts → the
+    account → Assign people → BrandMint Publisher → Manage campaigns). It then shows in the app without a new token.
+  - Never click "Revoke tokens" there: the posting token probably belongs to the same system user.
+  - Not proven yet: `pages_manage_ads` on this token, and creating a real (paused) campaign in a client's account.
 - Guide written earlier (Claude Docs, owner's account): https://claude.ai/artifact/Ag1z8JoBacm5tGQGZJMaWT
 
 ## Client ad accounts (Dec 2026)
@@ -28,8 +39,8 @@ What the app does now (`web/src/lib/adAccounts.ts`, read only):
   from there, it is active and it never advertised another Page. Everything else waits for a person to confirm.
 - A person's choice, or clearing the account, is never overridden. Changing the account makes built campaigns need
   "Create in Meta" again.
-- Nothing shared: the page shows the steps for the client. The business ID shown is `META_BUSINESS_ID`, default Vision
-  Impact. After sharing, the account must also be assigned to our system user.
+- Nothing shared: the page shows the steps for the client. The business ID shown is the BrandMint AI portfolio
+  (`META_BUSINESS_ID` overrides it). After sharing, the account must also be assigned to our system user.
 - Offline checks: `npx tsx scripts/test-ad-accounts.mts`.
 
 ## Full version: ad account in the same connect step (not built, needs Meta's approval)
