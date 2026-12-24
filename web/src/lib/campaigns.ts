@@ -16,6 +16,7 @@ import { trendsFor } from "./trends";
 import { clientResearch } from "./research";
 import { adIdeas, adProblems, clientClaims, competitorLines, OWN_FACTS } from "./adIdeas";
 import { adInMeta, approvalValid, campaignWhatsapp, fileStamp, needsBuild, settingsFingerprint, whatsappChanged } from "./campaignApproval";
+import { cityRadius, META_HELP, phoneForMeta, planProblems, webAddress } from "./metaLimits";
 import { NOT_LINKED, notLinkedMessage, numbersIn, showNumber, whatsappForMeta } from "./whatsappNumber";
 
 type StepFn = (s: string) => void;
@@ -147,7 +148,7 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
     audience_note: string; why: string;
     ads: DraftAd[];
   }>(
-    `${kb}\n\nYou plan ONE Meta (Facebook + Instagram) ad campaign for a small Indian business, run by an agency on the client's ad account. Pick the objective that fits how this business gets customers: "whatsapp" (click-to-WhatsApp, the default when a WhatsApp number is supplied), "calls" (phone calls), "traffic" (only when there is a website/order link worth sending people to), "awareness" (new shop/launch reach). Choose 2-3 ads with DIFFERENT angles. For each ad either reuse a post/reel from the LIBRARY (give its id; prefer ones whose image already shows the product/offer clearly) or give a visual_brief (what a new 4:5 ad image should show, real Indian setting) plus 3-8 word on_image_text. Ad copy: primary_text 1-3 short lines (hook, one concrete reason, the action), headline <= 40 chars, description <= 30 chars. Locations: real cities/areas they serve from the facts (max 3). Only use facts given; no invented offers, prices, numbers, guarantees or urgency. ${ideas.length ? `IDEAS lists ways of opening an ad that similar businesses use. Give each ad a different one, put its id in "idea" and make the first line of primary_text follow it, in this business's own words. Use null when none fits the facts. Never mention a competitor. ` : ""}Avoid repeating PREVIOUS CAMPAIGNS. Return JSON {"name","objective","duration_days","locations":[],"radius_km","age_min","age_max","audience_note","why","ads":[{"idea","content_item_id","visual_brief","on_image_text","primary_text","headline","description"}]}.\n\nBRAND PROFILE:\n${profile?.profileMd || ""}`,
+    `${kb}\n\nYou plan ONE Meta (Facebook + Instagram) ad campaign for a small Indian business, run by an agency on the client's ad account. Pick the objective that fits how this business gets customers: "whatsapp" (click-to-WhatsApp, the default when a WhatsApp number is supplied), "calls" (phone calls), "traffic" (only when there is a website/order link worth sending people to), "awareness" (new shop/launch reach). Choose 2-3 ads with DIFFERENT angles. For each ad either reuse a post/reel from the LIBRARY (give its id; prefer ones whose image already shows the product/offer clearly) or give a visual_brief (what a new 4:5 ad image should show, real Indian setting) plus 3-8 word on_image_text. Ad copy: primary_text 1-3 short lines (hook, one concrete reason, the action), headline <= 40 chars, description <= 30 chars. Locations: real cities they serve from the facts (max 3, whole cities and not areas inside one); radius_km is 17 to 80. Only use facts given; no invented offers, prices, numbers, guarantees or urgency. ${ideas.length ? `IDEAS lists ways of opening an ad that similar businesses use. Give each ad a different one, put its id in "idea" and make the first line of primary_text follow it, in this business's own words. Use null when none fits the facts. Never mention a competitor. ` : ""}Avoid repeating PREVIOUS CAMPAIGNS. Return JSON {"name","objective","duration_days","locations":[],"radius_km","age_min","age_max","audience_note","why","ads":[{"idea","content_item_id","visual_brief","on_image_text","primary_text","headline","description"}]}.\n\nBRAND PROFILE:\n${profile?.profileMd || ""}`,
     `${businessFacts(c)}\n\nAD BUDGET PER CAMPAIGN (paid by the client to Meta): ₹${allowance.budgetInr || 5000}\nADMIN NOTE: ${note || "none"}\n\nIDEAS:\n${ideas.map((x) => `- ${x.id}: ${x.tip} (${x.why})`).join("\n") || "none"}\n\nTRENDING NOW (only if it fits this business):\n${trends || "none supplied"}\n\nPREVIOUS CAMPAIGNS:\n${others.map((o) => `- ${o.name}: ${JSON.parse(o.spec).objective}`).join("\n") || "none"}\n\nLIBRARY (existing posts and reels):\n${library || "empty"}`,
   );
   const days = Math.min(30, Math.max(7, Number(data.duration_days) || 14));
@@ -156,7 +157,7 @@ export async function draftCampaign(campaignId: string, jobStep: StepFn = () => 
     : d.whatsapp ? "whatsapp" : "calls";
   const s: Spec = {
     objective, daily_budget_inr: Math.max(100, Math.round(total / days)), start: istDay(2), end: istDay(2 + days - 1),
-    locations: (data.locations || []).slice(0, 3), radius_km: Math.min(40, Math.max(3, Number(data.radius_km) || 15)),
+    locations: (data.locations || []).slice(0, 3), radius_km: cityRadius(data.radius_km),
     age_min: Math.max(18, Number(data.age_min) || 21), age_max: Math.min(65, Number(data.age_max) || 55),
     website: d.order_link || c.websiteUrl || undefined, audience_note: data.audience_note, why: data.why,
   };
@@ -221,6 +222,34 @@ export function autoFirstDrafts() {
   return { drafted };
 }
 
+/** Meta's keys for the plan's cities. A place Meta doesn't know stops here: leaving it out would show the ads all over India. */
+async function citiesInMeta(s: Spec) {
+  const out: Array<{ key: string; radiusKm: number }> = [];
+  for (const loc of s.locations || []) {
+    const hit = await ads.findCity(loc);
+    if (!hit) throw new Error(`Meta doesn't know "${loc}" as a city. Use the name of the city itself, then ask the client to approve again`);
+    if (!out.some((c) => c.key === hit.key)) out.push({ key: hit.key, radiusKm: s.radius_km });
+  }
+  return out;
+}
+
+/** What must be fixed before a client is asked to approve this campaign; [] when it is ready. */
+export function campaignProblems(camp: typeof schema.campaigns.$inferSelect, items: Array<typeof schema.campaignAds.$inferSelect>) {
+  const c = db.select({ details: schema.customers.details }).from(schema.customers).where(eq(schema.customers.id, camp.customerId)).get();
+  return planProblems(spec(camp), JSON.parse(c?.details || "{}"), items, istDay(0));
+}
+
+/** The same check, plus looking the cities up in Meta when we can. The first problem in words, or null. */
+export async function blockApproval(campaignId: string): Promise<string | null> {
+  const camp = db.select().from(schema.campaigns).where(eq(schema.campaigns.id, campaignId)).get();
+  if (!camp) return "campaign not found";
+  const list = campaignProblems(camp, db.select().from(schema.campaignAds).where(eq(schema.campaignAds.campaignId, campaignId)).all());
+  if (list.length) return list.join(" ");
+  if (!ads.adsReady()) return null;
+  try { await citiesInMeta(spec(camp)); return null; }
+  catch (e) { return e instanceof ads.AdsError || !(e instanceof Error) || !e.message.startsWith("Meta doesn't know") ? null : e.message; } // Meta not answering is no reason to stop
+}
+
 /** Job "campaign_create": builds the campaign in the client's ad account, everything PAUSED. Resumable. */
 export async function createInMeta(campaignId: string, jobStep: StepFn = () => {}) {
   const step = (m: string) => { jobStep(m); setCampaign(campaignId, { step: m }); };
@@ -244,6 +273,10 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
       const other = items.flatMap((it) => numbersIn([it.primaryText, it.headline, it.description].join("\n"))).find((n) => n !== whatsapp && n !== whatsappForMeta(d.phone));
       if (other) throw new Error(`An ad shows the number ${showNumber(other)}, but the client's WhatsApp number is ${showNumber(whatsapp)}. Correct the ad or their business details, and send the campaign for approval again if the ad changes`);
     }
+    // an approval may be a few days old, so a start date that has passed is fine here: the ads then start on Go live
+    const today = istDay(0);
+    const wrong = planProblems({ ...s, start: s.start < today && s.end > today ? today : s.start }, d, items, today);
+    if (wrong.length) throw new Error(`Meta would refuse this campaign. ${wrong.join(" ")} After changing it, ask the client to approve it again.`);
     step("Checking the ad account");
     const acc = await ads.adAccountInfo(adAccount);
     if (acc.account_status !== 1) throw new Error(`The ad account isn't active in Meta (status ${acc.account_status}); the client may need to add a payment method or fix a restriction`);
@@ -260,6 +293,7 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
       db.update(schema.campaignAds).set({ metaAdId: null, metaCreativeId: null, metaStatus: null, metaIssues: null }).where(eq(schema.campaignAds.campaignId, campaignId)).run();
       setCampaign(campaignId, { metaCampaignId: null, metaAdsetId: null, metaStatus: null, metaIssues: null, insights: null });
     }
+    const cityKeys = adsetId ? [] : await citiesInMeta(s);
     if (!campaignMetaId) {
       step("Creating the campaign (paused)");
       campaignMetaId = await ads.createCampaign(adAccount, { name: `BrandMint · ${camp.name}`, objective: s.objective, dailyBudgetInr: s.daily_budget_inr });
@@ -269,11 +303,6 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
     }
     if (!adsetId) {
       step("Setting the audience and schedule");
-      const cityKeys: Array<{ key: string; radiusKm?: number }> = [];
-      for (const loc of s.locations || []) {
-        const hit = await ads.findCity(loc).catch(() => null);
-        if (hit) cityKeys.push({ key: hit.key, radiusKm: s.radius_km });
-      }
       adsetId = await ads.createAdSet(adAccount, {
         campaignId: campaignMetaId, name: `${camp.name} · audience`, objective: s.objective, pageId: conn.pageId,
         whatsappNumber: whatsapp || undefined,
@@ -307,7 +336,7 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
         }
         creativeId = await ads.createCreative(adAccount, {
           name: `${camp.name} · ad ${n}`, pageId: conn.pageId, igUserId: conn.igUserId, objective: s.objective,
-          link: s.website, phone: d.phone, primaryText: it.primaryText || "", headline: it.headline || "", description: it.description || undefined,
+          link: webAddress(s.website) || undefined, phone: phoneForMeta(d.phone), primaryText: it.primaryText || "", headline: it.headline || "", description: it.description || undefined,
           imageHash, videoId, videoThumb,
         });
         db.update(schema.campaignAds).set({ metaCreativeId: creativeId }).where(eq(schema.campaignAds.id, it.id)).run();
@@ -319,9 +348,10 @@ export async function createInMeta(campaignId: string, jobStep: StepFn = () => {
     }
     setCampaign(campaignId, { status: "in_meta", metaStatus: "PAUSED", step: null });
   } catch (e) {
-    const msg = e instanceof ads.AdsError ? `${e.userTitle ? `${e.userTitle}: ` : ""}${e.message}${e.code ? ` (Meta code ${e.code}${e.subcode ? `/${e.subcode}` : ""})` : ""}` : String(e instanceof Error ? e.message : e);
+    const help = e instanceof ads.AdsError ? META_HELP[e.subcode ?? 0] || META_HELP[e.code ?? 0] : null;
+    const msg = help ? help : e instanceof ads.AdsError ? `${e.userTitle ? `${e.userTitle}: ` : ""}${e.message}${e.code ? ` (Meta code ${e.code}${e.subcode ? `/${e.subcode}` : ""})` : ""}` : String(e instanceof Error ? e.message : e);
     setCampaign(campaignId, { status: "error", error: msg.slice(0, 600), step: null });
-    throw e;
+    throw new Error(msg);
   }
 }
 

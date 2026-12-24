@@ -8,6 +8,7 @@
  *
  * Everything is created PAUSED. Only goLive() switches objects to ACTIVE.
  */
+import { advantageAudience } from "./metaLimits";
 import { getSetting } from "./secrets";
 
 const V = () => process.env.META_GRAPH_VERSION || "v23.0";
@@ -149,19 +150,19 @@ export async function createCampaign(adAccountId: string, o: { name: string; obj
 
 export async function createAdSet(adAccountId: string, o: {
   campaignId: string; name: string; objective: Objective; pageId: string; whatsappNumber?: string; start?: string; end?: string;
-  cityKeys: Array<{ key: string; radiusKm?: number }>; ageMin: number; ageMax: number; instagram: boolean;
+  cityKeys: Array<{ key: string; radiusKm: number }>; ageMin: number; ageMax: number; instagram: boolean;
 }) {
   const geo = o.cityKeys.length
-    ? { cities: o.cityKeys.map((c) => ({ key: c.key, radius: c.radiusKm || 15, distance_unit: "kilometer" })) }
+    ? { cities: o.cityKeys.map((c) => ({ key: c.key, radius: c.radiusKm, distance_unit: "kilometer" })) }
     : { countries: ["IN"] };
   const targeting = {
     geo_locations: geo, age_min: o.ageMin, age_max: o.ageMax,
-    targeting_automation: { advantage_audience: 1 },
+    targeting_automation: { advantage_audience: advantageAudience(o.ageMin, o.ageMax) ? 1 : 0 },
     publisher_platforms: o.instagram ? ["facebook", "instagram"] : ["facebook"],
   };
   const base: Params = {
     name: o.name, campaign_id: o.campaignId, status: "PAUSED", billing_event: "IMPRESSIONS", targeting,
-    start_time: o.start ? new Date(`${o.start}T00:00:00+05:30`).toISOString() : undefined,
+    start_time: o.start && Date.parse(`${o.start}T00:00:00+05:30`) > Date.now() ? new Date(`${o.start}T00:00:00+05:30`).toISOString() : undefined,
     end_time: o.end ? new Date(`${o.end}T23:59:00+05:30`).toISOString() : undefined,
   };
   if (o.objective === "whatsapp") Object.assign(base, { destination_type: "WHATSAPP", optimization_goal: "CONVERSATIONS", promoted_object: { page_id: o.pageId, ...(o.whatsappNumber ? { whatsapp_phone_number: o.whatsappNumber } : {}) } });
@@ -173,13 +174,13 @@ export async function createAdSet(adAccountId: string, o: {
 }
 
 export async function createCreative(adAccountId: string, o: {
-  name: string; pageId: string; igUserId?: string | null; objective: Objective; link?: string; phone?: string;
+  name: string; pageId: string; igUserId?: string | null; objective: Objective; link?: string; phone?: string | null; // phone: country code and digits
   primaryText: string; headline: string; description?: string; imageHash?: string; videoId?: string; videoThumb?: string | null;
 }) {
   const cta = o.objective === "whatsapp" ? { type: "WHATSAPP_MESSAGE", value: { app_destination: "WHATSAPP" } }
-    : o.objective === "calls" ? { type: "CALL_NOW", value: { link: `tel:${o.phone || ""}` } }
+    : o.objective === "calls" ? { type: "CALL_NOW", value: { link: `tel:+${o.phone || ""}` } }
     : { type: "LEARN_MORE", value: { link: o.link } };
-  const link = o.objective === "whatsapp" ? "https://api.whatsapp.com/send" : o.objective === "calls" ? `tel:${o.phone || ""}` : (o.link || "");
+  const link = o.objective === "whatsapp" ? "https://api.whatsapp.com/send" : o.objective === "calls" ? `https://www.facebook.com/${o.pageId}` : (o.link || "");
   const spec: Record<string, unknown> = { page_id: o.pageId, ...(o.igUserId ? { instagram_user_id: o.igUserId } : {}) };
   if (o.videoId) spec.video_data = { video_id: o.videoId, image_url: o.videoThumb || undefined, message: o.primaryText, title: o.headline, link_description: o.description || undefined, call_to_action: cta };
   else spec.link_data = { image_hash: o.imageHash, link, message: o.primaryText, name: o.headline, description: o.description || undefined, call_to_action: cta };
