@@ -89,4 +89,25 @@ function migrate(d: Database.Database) {
     description text, tags text not null default '[]', duration_sec real, status text not null default 'new',
     error text, used_count integer not null default 0, created_at integer not null default (unixepoch() * 1000))`);
   d.exec(`create index if not exists brand_assets_customer on brand_assets (customer_id, status)`);
+  // competitor ad research (src/lib/research.ts)
+  addCol("customers", "niche_id", "text");
+  d.exec(`create table if not exists research_niches (
+    id text primary key not null, name text not null, keywords text not null default '[]', country text not null default 'IN',
+    page_types text not null default '[]', collect integer not null default 0, created_at integer not null default (unixepoch() * 1000))`);
+  d.exec(`create table if not exists competitors (
+    id text primary key not null, niche_id text not null, name text not null, meta_page_id text, website text,
+    category text,
+    source text not null default 'ads', status text not null default 'review', created_at integer not null default (unixepoch() * 1000))`);
+  d.exec(`create index if not exists competitors_niche on competitors (niche_id)`);
+  d.exec(`create table if not exists competitor_ads (
+    id text primary key not null, niche_id text not null, competitor_id text not null, source text not null, ext_id text not null,
+    body text, title text, cta text, link_url text, format text, platforms text not null default '[]', started_at integer,
+    ended_at integer, active integer not null default 1, versions integer not null default 1, rank integer,
+    first_week text not null, last_week text not null, created_at integer not null default (unixepoch() * 1000))`);
+  d.exec(`create unique index if not exists competitor_ads_ext on competitor_ads (niche_id, source, ext_id)`);
+  d.exec(`create table if not exists ad_sightings (
+    ad_id text not null, week text not null, rank integer, versions integer not null default 1, primary key (ad_id, week))`);
+  d.exec(`create table if not exists research_searches (
+    id text primary key not null, niche_id text not null, week text not null, kind text not null, value text not null,
+    ads integer not null default 0, total integer not null default 0, error text, at integer not null default (unixepoch() * 1000))`);
 }

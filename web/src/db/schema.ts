@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
@@ -25,6 +25,7 @@ export const customers = sqliteTable("customers", {
   logoPath: text("logo_path"),
   brandColors: text("brand_colors"), // JSON ["#hex"]
   postingTimes: text("posting_times"), // JSON ["10:00","18:30"]
+  nicheId: text("niche_id"), // research_niches: whose competitor ads this client sees
   createdAt: now("created_at"),
 });
 
@@ -311,4 +312,73 @@ export const brandAssets = sqliteTable("brand_assets", {
   error: text("error"),
   usedCount: integer("used_count").notNull().default(0),
   createdAt: now("created_at"),
+});
+
+/**
+ * Competitor ad research. A niche ("Skin clinics, Bengaluru") is shared by every client in it, so its ads are
+ * collected once a week however many clients use it. Only ads anyone can see in the public ad libraries are stored.
+ */
+export const researchNiches = sqliteTable("research_niches", {
+  id: id(),
+  name: text("name").notNull(),
+  keywords: text("keywords").notNull().default("[]"), // JSON: words searched in Meta's Ad Library
+  country: text("country").notNull().default("IN"),
+  pageTypes: text("page_types").notNull().default("[]"), // JSON: Facebook Page categories that count as competitors when a keyword finds them
+  collect: integer("collect", { mode: "boolean" }).notNull().default(false), // the weekly run includes it (uses paid searches)
+  createdAt: now("created_at"),
+});
+
+export const competitors = sqliteTable("competitors", {
+  id: id(),
+  nicheId: text("niche_id").notNull(),
+  name: text("name").notNull(),
+  metaPageId: text("meta_page_id"),
+  website: text("website"), // host only, used for the Google library (it can't be searched by topic)
+  category: text("category"), // the Facebook Page's own category, e.g. "Clothing (Brand)"
+  source: text("source").notNull().default("ads"), // ads (seen in a keyword search) | manual
+  status: text("status").notNull().default("review"), // review (keyword searches also find unrelated ads) | on (in reports and scores) | hidden
+  createdAt: now("created_at"),
+});
+
+export const competitorAds = sqliteTable("competitor_ads", {
+  id: id(),
+  nicheId: text("niche_id").notNull(),
+  competitorId: text("competitor_id").notNull(),
+  source: text("source").notNull(), // meta | google
+  extId: text("ext_id").notNull(), // the library's own ad id
+  body: text("body"),
+  title: text("title"),
+  cta: text("cta"),
+  linkUrl: text("link_url"),
+  format: text("format"), // image | video | carousel | text
+  platforms: text("platforms").notNull().default("[]"),
+  startedAt: integer("started_at", { mode: "timestamp_ms" }),
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  versions: integer("versions").notNull().default(1),
+  rank: integer("rank"), // best place in Meta's "most seen" order in lastWeek; null = not in a keyword search
+  firstWeek: text("first_week").notNull(),
+  lastWeek: text("last_week").notNull(), // last week it was seen
+  createdAt: now("created_at"),
+}, (t) => [uniqueIndex("competitor_ads_ext").on(t.nicheId, t.source, t.extId)]);
+
+/** One row per ad per weekly scan: the history that shows what stopped, returned or kept running. */
+export const adSightings = sqliteTable("ad_sightings", {
+  adId: text("ad_id").notNull(),
+  week: text("week").notNull(),
+  rank: integer("rank"),
+  versions: integer("versions").notNull().default(1),
+}, (t) => [primaryKey({ columns: [t.adId, t.week] })]);
+
+/** Every search made, so the weekly run can skip finished ones and the team can see searches used and errors. */
+export const researchSearches = sqliteTable("research_searches", {
+  id: text("id").primaryKey(), // <week>:<niche>:<kind>:<value>
+  nicheId: text("niche_id").notNull(),
+  week: text("week").notNull(),
+  kind: text("kind").notNull(), // find (a competitor's Page by name) | keyword | page | google
+  value: text("value").notNull(),
+  ads: integer("ads").notNull().default(0), // ads in the answer
+  total: integer("total").notNull().default(0), // ads the library says match
+  error: text("error"),
+  at: now("at"),
 });
