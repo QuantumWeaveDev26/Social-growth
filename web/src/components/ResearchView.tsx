@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { HOOK_TYPES } from "@/lib/adHooks";
 import { periodLabel } from "@/lib/format";
 import type { HookCard, ResearchReport } from "@/lib/research";
+import { plainReport } from "@/lib/researchPlain";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const H2 = ({ children }: { children: React.ReactNode }) => <h2 className="text-lg font-bold">{children}</h2>;
@@ -28,22 +29,55 @@ function Hook({ h }: { h: HookCard }) {
 
 const Card = ({ children }: { children: React.ReactNode }) => <section className="rounded-[14px] bg-sheet p-5 ring-1 ring-line">{children}</section>;
 
+function Part({ title, lines }: { title: string; lines: string[] }) {
+  return (
+    <div>
+      <h3 className="font-bold">{title}</h3>
+      <ul className="mt-1.5 grid gap-1.5 text-ink-2">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    </div>
+  );
+}
+
 /** The research report, shown to the client (Market research) and to the team (client page in Admin). */
 export function ResearchView({ r }: { r: ResearchReport }) {
+  const p = plainReport(r);
   return (
     <div className="grid grid-cols-1 gap-5">
-      <p className="tnum text-sm text-ink-2">
-        {r.niche.name} · {plural(r.running, "running ad")} read, from {plural(r.competitors.filter((c) => c.meta + c.google > 0).length, "business", "businesses")}{r.lastWeek ? ` · ${periodLabel(r.lastWeek)}` : ""}
-      </p>
-      <p className="max-w-[720px] rounded-[12px] bg-amber-wash px-4 py-3 text-sm text-amber-deep">
-        <span className="font-semibold">Scores are estimates.</span> Ad libraries show the ads but not their sales or clicks. We score each hook by how long it has run, how many versions it has, how many competitors use the same type, and whether it is still running.
-      </p>
+      <section className="tnum rounded-[14px] bg-sheet p-5 ring-1 ring-line">
+        <H2>In short</H2>
+        <p className="mt-1 text-sm text-ink-2">
+          From {plural(r.running, "running ad")} by {plural(r.competitors.filter((c) => c.meta + c.google > 0).length, "similar business", "similar businesses")}{r.lastWeek ? `, ${periodLabel(r.lastWeek).replace(/^Week/, "week")}` : ""}.
+          {p.few !== null && " That is only a few, so treat this as a first look."}
+        </p>
+        <div className="mt-4 grid gap-5 md:grid-cols-2">
+          <Part title="What competitors do" lines={p.doing} />
+          <Part title="What seems to work" lines={p.works} />
+        </div>
+        {p.tips.length > 0 && (
+          <div className="mt-5 rounded-[12px] bg-mint-wash px-4 py-3">
+            <h3 className="font-bold text-mint-deep">Try this next</h3>
+            <ol className="mt-1.5 grid list-decimal gap-1.5 pl-5">{p.tips.map((t) => <li key={t}>{t}</li>)}</ol>
+          </div>
+        )}
+        {p.examples.length > 0 && (
+          <div className="mt-5">
+            <h3 className="font-bold">Ads to learn from</h3>
+            <p className="mt-1 text-sm text-ink-2">Use the idea, not their words.</p>
+            <ul className="mt-3 divide-y divide-line">{p.examples.map((h, i) => <Hook key={i} h={h} />)}</ul>
+            <p className="mt-3 text-sm text-ink-2">The score is our estimate. It is higher when an ad has run longer, has more versions, and opens like other competitors’ ads. Nobody outside can see their sales.</p>
+          </div>
+        )}
+      </section>
 
+      <details>
+        <summary className="cursor-pointer font-semibold">See all the details</summary>
+        <div className="mt-4 grid grid-cols-1 gap-5">
       <Card>
-        <H2>Types of hook</H2>
+        <H2>How the ads open</H2>
+        <p className="mt-1 text-sm text-ink-2">A hook is the first line of an ad, the part that makes people stop.</p>
         <div className="mt-3 overflow-x-auto">
           <table className="tnum w-full min-w-[460px] text-left text-sm">
-            <thead className="text-ink-3"><tr><th className="py-2 pr-4 font-medium">Hook type</th><th className="py-2 pr-4 font-medium">Average score</th><th className="py-2 pr-4 font-medium">Competitors</th><th className="py-2 font-medium">Ads</th></tr></thead>
+            <thead className="text-ink-3"><tr><th className="py-2 pr-4 font-medium">First line</th><th className="py-2 pr-4 font-medium">Average score</th><th className="py-2 pr-4 font-medium">Competitors</th><th className="py-2 font-medium">Ads</th></tr></thead>
             <tbody className="divide-y divide-line">
               {r.types.map((t) => <tr key={t.type}><td className="py-2.5 pr-4 font-medium">{t.label}</td><td className="py-2.5 pr-4"><Score score={t.score} /></td><td className="py-2.5 pr-4">{t.competitors}</td><td className="py-2.5">{t.ads}</td></tr>)}
             </tbody>
@@ -93,6 +127,8 @@ export function ResearchView({ r }: { r: ResearchReport }) {
           {r.hooks.length > 60 && <p className="mt-3 text-sm text-ink-3">Showing the 60 strongest.</p>}
         </details>
       )}
+        </div>
+      </details>
     </div>
   );
 }

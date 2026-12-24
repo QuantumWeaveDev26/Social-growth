@@ -13,6 +13,7 @@ export const HOOK_TYPES = {
   new: "New or launch",
   local: "Near you",
   occasion: "Occasion or festival",
+  audience: "Says who it is for",
   range: "Product or collection",
   other: "Other",
 } as const;
@@ -53,14 +54,17 @@ export function hookType(hook: string): HookType {
   const h = hook.toLowerCase();
   if (/\bbefore\b.{0,20}\bafter\b|\btransformation/.test(h)) return "before_after";
   if (DISCOUNT.test(h) || FREE.test(h) || PRICE.test(h) || /\b(offer|discount|sale|cashback|giveaway|win)\b/.test(h)) return "offer";
-  if (/\b(hurry|last (?:day|chance|few)|limited|only \d+ (?:seats?|slots?|left|days?)|ends? (?:today|tonight|soon|sunday)|don'?t miss|closing soon)\b/.test(h)) return "urgency";
+  if (/\b(hurry|last (?:day|chance|few)|limited (?:time|period|offer|stock|seats?|slots?|edition)|only \d+ (?:seats?|slots?|left|days?)|ends? (?:today|tonight|soon|sunday)|don'?t miss|closing soon)\b/.test(h)) return "urgency";
   if (/\b(trusted by|rated|reviews?|testimonials?|\d[\d,]*\+?\s?(?:k\+?\s)?(?:happy|clients|customers|patients|students|families|members)|years of (?:experience|trust)|award|no\.? ?1|#1)\b|★|⭐/.test(h)) return "proof";
   if (/\b(tired of|struggling|suffering|worried|fed up|stop|mistakes?|problems?|pain|avoid|never again)\b/.test(h)) return "problem";
   if (/^(how to|here'?s how|\d+ (?:ways|tips|signs|reasons|things|steps))\b|\bhow to\b/.test(h)) return "how_to";
-  if (/[?？]/.test(h)) return "question";
+  // a question mark inside quoted words is someone else's question, unless the whole line is the quote
+  const own = h.replace(/[“"][^”"]*[”"]/g, " ");
+  if (/[?？]/.test(/\p{L}/u.test(own) ? own : h)) return "question";
   if (/\b(new|launch(?:ing|ed)?|introducing|now open|opening|just arrived|new arrivals?)\b/.test(h)) return "new";
   if (/\b(near you|near me|in your (?:area|city|locality)|in (?:bengaluru|bangalore|hyderabad|mumbai|delhi|chennai|pune|kolkata|ahmedabad|gurgaon|noida|kochi|jaipur))\b/.test(h)) return "local";
   if (/\b(weddings?|bridal|brides?|muhurt?h?am|engagement|festivals?|festive|celebrat\w*|occasions?|diwali|deepavali|christmas|new year|pongal|sankranti|ugadi|onam|eid|navratri|dussehra|rakhi|holi|valentine'?s?|mother'?s day)\b/.test(h)) return "occasion";
+  if (/\b(?:for|to) (?:your |our |all |every )?(?:teams?|business(?:es)?|brands?|companies|company|staff|employees|offices?|events?|schools?|colleges?|restaurants?|startups|kids|children|women|men|mothers|parents|students|professionals|beginners|families|homes?)\b|\byour (?:team|business|brand|staff|company|office|workforce|employees)\b/.test(h)) return "audience";
   if (/\b(discover|explore|shop|collections?|range|styles?|designs?)\b/.test(h)) return "range";
   return "other";
 }

@@ -5,7 +5,7 @@
  */
 import { eq, gt, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { currentWeek } from "./format";
+import { currentWeek, nextWeek } from "./format";
 import { dueSearches, maxSearches, searchId, type Search } from "./research";
 
 /** After this a silent run is given up. Shorter than the gap between Wednesday's two runs, so the second can retry. */
@@ -61,6 +61,9 @@ export function nextCollection(niche: string) {
   const due = dueSearches(niche);
   return due.slice(0, Math.min(maxSearches(), searchesLeft() ?? Infinity));
 }
+
+/** Searches one week of this niche takes with today's competitors. */
+export const weeklySearches = (niche: string) => Math.min(maxSearches(), dueSearches(niche, nextWeek(currentWeek())).length);
 
 /** The searches n8n may make: those of one started run, or everything due for the weekly run. */
 export function claimSearches(runId?: string | null): { week: string; searches: Search[] } {

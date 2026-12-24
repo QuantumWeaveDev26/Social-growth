@@ -6,6 +6,7 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { currentWeek, isWeek, weekIndex } from "./format";
+import { looksLikeRival, mentions, searchTerms } from "./rivals";
 import { daysRun, HOOK_TYPES, hookLine, hookScore, hookType, offerIn, type HookType } from "./adHooks";
 
 type Json = Record<string, unknown>;
@@ -50,8 +51,9 @@ export function dueSearches(nicheId?: string, week = currentWeek()): Search[] {
     const comps = db.select().from(schema.competitors).where(and(eq(schema.competitors.nicheId, n.id), eq(schema.competitors.status, "on"))).all();
     const adCount = new Map<string, number>();
     for (const a of db.select({ c: schema.competitorAds.competitorId }).from(schema.competitorAds).where(eq(schema.competitorAds.nicheId, n.id)).all()) adCount.set(a.c, (adCount.get(a.c) || 0) + 1);
-    // competitors the team named first, then the ones with most ads
-    comps.sort((a, b) => Number(b.source === "manual") - Number(a.source === "manual") || (adCount.get(b.id) || 0) - (adCount.get(a.id) || 0));
+    // competitors the team named first, then likely rivals, then the ones with most ads
+    const doubt = new Set(doubtful(n, comps).map((c) => c.id));
+    comps.sort((a, b) => Number(b.source === "manual") - Number(a.source === "manual") || Number(doubt.has(a.id)) - Number(doubt.has(b.id)) || (adCount.get(b.id) || 0) - (adCount.get(a.id) || 0));
     const top = comps.slice(0, pagesPer);
     return [
       ...top.filter((c) => !c.metaPageId).map((c) => add("find", c.name, { engine: "meta_ad_library_page_search", q: c.name, country })),
@@ -133,6 +135,7 @@ export function saveSearch(input: { niche: string; week: string; kind: string; v
   db.transaction((tx) => {
     const comps = tx.select().from(schema.competitors).where(eq(schema.competitors.nicheId, niche.id)).all();
     const accepted = new Set(parseKeywords(niche.pageTypes).map((t) => t.toLowerCase()));
+    const terms = searchTerms(parseKeywords(niche.keywords), niche.name);
     const seen = new Set<string>();
     if (kind === "find" && !error) {
       const page = bestPage(list(raw), value);
@@ -156,7 +159,7 @@ export function saveSearch(input: { niche: string; week: string; kind: string; v
           tx.update(schema.competitors).set({ metaPageId: a.pageId }).where(eq(schema.competitors.id, comp.id)).run();
           comp.metaPageId = a.pageId;
         } else {
-          comp = tx.insert(schema.competitors).values({ nicheId: niche.id, name: a.pageName, metaPageId: a.pageId, website: host || null, category: a.category || null, status: accepted.has(a.category.toLowerCase()) ? "on" : "review" }).returning().get();
+          comp = tx.insert(schema.competitors).values({ nicheId: niche.id, name: a.pageName, metaPageId: a.pageId, website: host || null, category: a.category || null, status: accepted.has(a.category.toLowerCase()) && looksLikeRival(terms, a.pageName, [`${a.title}\n${a.body}`]) ? "on" : "review" }).returning().get();
           comps.push(comp);
         }
       }
@@ -216,13 +219,54 @@ export type HookCard = {
 const adLink = (a: typeof schema.competitorAds.$inferSelect) =>
   a.source === "meta" ? `https://www.facebook.com/ads/library/?id=${encodeURIComponent(a.extId)}` : /^https:\/\/adstransparency\.google\.com\//.test(a.linkUrl || "") ? a.linkUrl : null;
 
+type Niche = typeof schema.researchNiches.$inferSelect;
+type Competitor = typeof schema.competitors.$inferSelect;
+type Own = { pageId?: string | null; name?: string; site?: string | null };
+
+/** Leaves the client's own Page out of their competitors. */
+function notOwn(own: Own) {
+  const name = (own.name || "").trim().toLowerCase(), site = siteHost(own.site);
+  return (c: Competitor) => !(own.pageId && c.metaPageId === own.pageId) && c.name.trim().toLowerCase() !== name && !(site && c.website === site);
+}
+function ownOf(c: typeof schema.customers.$inferSelect): Own {
+  const conn = db.select({ pageId: schema.metaConnections.pageId }).from(schema.metaConnections).where(eq(schema.metaConnections.customerId, c.id)).get();
+  return { pageId: conn?.pageId, name: c.businessName, site: c.websiteUrl };
+}
+
+/** Counted businesses that don't look like rivals and that nobody has confirmed. */
+function doubtful(niche: Niche, comps: Competitor[]) {
+  const terms = searchTerms(parseKeywords(niche.keywords), niche.name);
+  const ads = db.select().from(schema.competitorAds).where(eq(schema.competitorAds.nicheId, niche.id)).all();
+  return comps.filter((c) => c.status === "on" && c.source === "ads" && !looksLikeRival(terms, c.name, ads.filter((a) => a.competitorId === c.id).map((a) => `${a.title || ""}\n${a.body || ""}`)));
+}
+
+/** The niche's businesses sorted for the team: likely rivals to add, doubtful ones to drop, and the rest. */
+export function rivalCheck(c: typeof schema.customers.$inferSelect, niche: Niche) {
+  const comps = db.select().from(schema.competitors).where(eq(schema.competitors.nicheId, niche.id)).all().filter(notOwn(ownOf(c)));
+  const ads = db.select().from(schema.competitorAds).where(eq(schema.competitorAds.nicheId, niche.id)).all();
+  const terms = searchTerms(parseKeywords(niche.keywords), niche.name);
+  const rows = comps.map((x) => {
+    const mine = ads.filter((a) => a.competitorId === x.id).sort((a, b) => (daysRun(b) ?? 0) - (daysRun(a) ?? 0));
+    // the line that shows why it looks like a rival, or else the first line of its longest-running ad
+    const lines = mine.flatMap((a) => `${a.body || ""}\n${a.title || ""}`.split(/\n+/)).map((l) => l.trim()).filter((l) => l && !l.includes("{{"));
+    const why = terms.length ? lines.find((l) => mentions(terms, l)) : "";
+    const best = mine.find((a) => hookLine(a.body, a.title));
+    return { ...x, ads: mine.length, says: why ? (why.length > 140 ? `${why.slice(0, 137).trimEnd()}…` : why) : best ? hookLine(best.body, best.title) : "", link: mine[0] ? adLink(mine[0]) : null, likely: looksLikeRival(terms, x.name, mine.map((a) => `${a.title || ""}\n${a.body || ""}`)) };
+  }).sort((a, b) => b.ads - a.ads || a.name.localeCompare(b.name));
+  return {
+    all: rows, counted: rows.filter((x) => x.status === "on"),
+    suggested: rows.filter((x) => x.status === "review" && x.likely),
+    doubtful: rows.filter((x) => x.status === "on" && x.source === "ads" && !x.likely),
+  };
+}
+export type RivalRow = ReturnType<typeof rivalCheck>["all"][number];
+
 /** Everything the research page shows for one niche. `ownPageId` / `ownName` keep the client's own ads out. */
-export function researchReport(nicheId: string, own: { pageId?: string | null; name?: string; site?: string | null } = {}, now = new Date()) {
+export function researchReport(nicheId: string, own: Own = {}, now = new Date()) {
   const niche = db.select().from(schema.researchNiches).where(eq(schema.researchNiches.id, nicheId)).get();
   if (!niche) return null;
-  const ownName = (own.name || "").trim().toLowerCase(), ownSite = siteHost(own.site);
   const comps = db.select().from(schema.competitors).where(and(eq(schema.competitors.nicheId, nicheId), eq(schema.competitors.status, "on"))).all()
-    .filter((c) => !(own.pageId && c.metaPageId === own.pageId) && c.name.trim().toLowerCase() !== ownName && !(ownSite && c.website === ownSite));
+    .filter(notOwn(own));
   const byId = new Map(comps.map((c) => [c.id, c]));
   const ads = db.select().from(schema.competitorAds).where(eq(schema.competitorAds.nicheId, nicheId)).all().filter((a) => byId.has(a.competitorId));
   const searches = db.select().from(schema.researchSearches).where(eq(schema.researchSearches.nicheId, nicheId)).all();
@@ -286,8 +330,7 @@ export type ResearchReport = NonNullable<ReturnType<typeof researchReport>>;
 /** The report for one client, without their own ads. null when they have no niche yet. */
 export function clientResearch(c: typeof schema.customers.$inferSelect) {
   if (!c.nicheId) return null;
-  const conn = db.select({ pageId: schema.metaConnections.pageId }).from(schema.metaConnections).where(eq(schema.metaConnections.customerId, c.id)).get();
-  return researchReport(c.nicheId, { pageId: conn?.pageId, name: c.businessName, site: c.websiteUrl });
+  return researchReport(c.nicheId, ownOf(c));
 }
 
 /** True once there is something to show, so the client's menu has no empty page. */

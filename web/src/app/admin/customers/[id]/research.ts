@@ -1,9 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { parseKeywords, siteHost } from "@/lib/research";
+import { siteHost } from "@/lib/research";
 import { startCollection } from "@/lib/researchRun";
 
 const back = (id: string) => revalidatePath(`/admin/customers/${id}`);
@@ -75,21 +75,38 @@ export async function adminSetCompetitor(fd: FormData) {
   const customerId = String(fd.get("customerId"));
   const nicheId = nicheOf(customerId);
   if (!nicheId) return;
-  db.update(schema.competitors).set({ status: fd.get("status") === "on" ? "on" : "hidden" })
-    .where(and(eq(schema.competitors.id, String(fd.get("competitorId"))), eq(schema.competitors.nicheId, nicheId))).run();
+  const mine = and(eq(schema.competitors.id, String(fd.get("competitorId"))), eq(schema.competitors.nicheId, nicheId));
+  const on = fd.get("status") === "on";
+  db.update(schema.competitors).set({ status: on ? "on" : "hidden" }).where(mine).run();
+  if (on) db.update(schema.competitors).set({ source: "kept" }).where(and(mine, eq(schema.competitors.source, "ads"))).run();
   back(customerId);
 }
 
-/** Counts every page of one Facebook category as a competitor, now and in later weeks. Hidden pages stay hidden. */
-export async function adminAcceptPageType(fd: FormData) {
+/**
+ * Saves the ticked list in one go. mode "add": ticked likely rivals are counted, the others hidden.
+ * mode "drop": ticked doubtful ones are hidden, the others kept for good.
+ */
+export async function adminCheckRivals(fd: FormData) {
   await requireAdmin();
   const customerId = String(fd.get("customerId"));
   const nicheId = nicheOf(customerId);
-  const type = String(fd.get("type") || "").trim().slice(0, 80);
-  const niche = nicheId && db.select().from(schema.researchNiches).where(eq(schema.researchNiches.id, nicheId)).get();
-  if (!niche || !type) return;
-  db.update(schema.researchNiches).set({ pageTypes: JSON.stringify([...new Set([...parseKeywords(niche.pageTypes), type])]) }).where(eq(schema.researchNiches.id, niche.id)).run();
-  db.update(schema.competitors).set({ status: "on" })
-    .where(and(eq(schema.competitors.nicheId, niche.id), sql`lower(${schema.competitors.category}) = ${type.toLowerCase()}`, eq(schema.competitors.status, "review"))).run();
+  if (!nicheId) return;
+  const add = fd.get("mode") === "add";
+  const shown = fd.getAll("shown").map(String), ticked = new Set(fd.getAll("ticked").map(String));
+  // only rows still in the state the page showed, so an old tab can't undo a newer choice
+  const set = (ids: string[], v: { status?: string; source?: string }) => ids.length &&
+    db.update(schema.competitors).set(v).where(and(eq(schema.competitors.nicheId, nicheId), eq(schema.competitors.status, add ? "review" : "on"), inArray(schema.competitors.id, ids))).run();
+  const yes = shown.filter((id) => ticked.has(id)), no = shown.filter((id) => !ticked.has(id));
+  if (add) { set(yes, { status: "on" }); set(no, { status: "hidden" }); }
+  else { set(no, { source: "kept" }); set(yes, { status: "hidden" }); }
+  back(customerId);
+}
+
+/** Stops counting new pages by their Facebook category. */
+export async function adminClearPageTypes(fd: FormData) {
+  await requireAdmin();
+  const customerId = String(fd.get("customerId"));
+  const nicheId = nicheOf(customerId);
+  if (nicheId) db.update(schema.researchNiches).set({ pageTypes: "[]" }).where(eq(schema.researchNiches.id, nicheId)).run();
   back(customerId);
 }
