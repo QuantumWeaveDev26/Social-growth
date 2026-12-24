@@ -46,7 +46,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                     Goal: {s.objective ? OBJECTIVES[s.objective] : "-"} · {inr(s.daily_budget_inr || 0)} a day{days ? ` for ${days} days (about ${inr((s.daily_budget_inr || 0) * days)} in total, paid to Meta)` : ""}
                     {s.start ? ` · ${s.start} to ${s.end}` : ""}
                   </p>
-                  <p className="mt-1 text-sm text-ink-2">Who sees it: people aged {s.age_min}–{s.age_max}{s.locations?.length ? ` in and around ${s.locations.join(", ")}` : " in India"}{s.audience_note ? `. ${s.audience_note}` : ""}</p>
+                  <p className="mt-1 text-sm text-ink-2">Who sees it: people aged {s.age_min}–{s.age_max}{s.locations?.length ? ` within ${s.radius_km} km of ${s.locations.join(", ")}` : " in India"}{s.audience_note ? `. ${s.audience_note}` : ""}</p>
                 </div>
                 <span className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-white">{CLIENT_STATUS[c.status] || c.status}</span>
               </div>

@@ -56,7 +56,7 @@ db.insert(schema.metaConnections).values({ customerId: cust.id, mode: "live", pa
 const details = (whatsapp: string) => db.update(schema.customers).set({ details: JSON.stringify({ whatsapp, ad_account_id: "act_1" }) }).where(eq(schema.customers.id, cust.id)).run();
 const sharp = (await import("sharp")).default;
 const png = await sharp({ create: { width: 20, height: 25, channels: 3, background: "#1F9D74" } }).png().toBuffer();
-const spec = { objective: "whatsapp", daily_budget_inr: 500, start: "2030-01-01", end: "2030-01-14", locations: ["Bengaluru"], radius_km: 15, age_min: 21, age_max: 55 };
+const spec = { objective: "whatsapp", daily_budget_inr: 500, start: "2030-01-01", end: "2030-01-14", locations: ["Bengaluru"], radius_km: 20, age_min: 21, age_max: 55 };
 const id = db.insert(schema.campaigns).values({ customerId: cust.id, month: "2030-01", name: "Test", status: "approved", spec: JSON.stringify(spec) }).returning().get().id;
 db.insert(schema.campaignAds).values({ campaignId: id, source: "ai", mediaPath: saveFile("t/ad.png", png), kind: "image", primaryText: `Team tees\nWhatsApp ${NUM}`, headline: "Tees" }).run();
 const camp = () => db.select().from(schema.campaigns).where(eq(schema.campaigns.id, id)).get()!;
@@ -75,7 +75,7 @@ assert.equal(camp().status, "error");
 assert.deepEqual(made, ["campaigns"], "three tries, one campaign in Meta");
 assert.ok(approvalValid(camp()), "the approval stays");
 // another kind of error is passed on as Meta wrote it
-refuse = 1; await assert.rejects(createInMeta(id), /^AdsError: This WhatsApp|^Error: This WhatsApp/);
+refuse = 1; await assert.rejects(createInMeta(id), /Campaign creation failed: This WhatsApp.*Meta code 100/);
 // linked: the same campaign is finished, once
 linked = true; await createInMeta(id);
 assert.deepEqual(made, ["campaigns", "adsets", "adimages", "adcreatives", "ads"]);

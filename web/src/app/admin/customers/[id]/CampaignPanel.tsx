@@ -6,8 +6,9 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { mediaUrl } from "@/lib/storage";
 import { fmtDateTime, inr, monthLabel, currentMonth } from "@/lib/format";
 import { adsReady } from "@/lib/metaAds";
-import { adAccountOf, autoDraftsOn, campaignAllowance, ideasFor, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
+import { adAccountOf, autoDraftsOn, campaignAllowance, campaignProblems, ideasFor, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
 import { approvalValid, needsBuild } from "@/lib/campaignApproval";
+import { advantageAudience, RADIUS } from "@/lib/metaLimits";
 import { generationHeldFor } from "@/lib/jobs";
 import { AdAccountBox } from "./AdAccountBox";
 import {
@@ -100,6 +101,7 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
           const ins = c.insights ? JSON.parse(c.insights) as { spend: number; impressions: number; reach: number; clicks: number; results: number; cpr: number | null; at: number } : null;
           const approved = approvalValid(c, items);
           const rebuild = needsBuild(c, items);
+          const fix = !approved && items.length && !["drafting", "creating", "live", "ended"].includes(c.status) ? campaignProblems(c, items) : [];
           const locked = ["creating", "live"].includes(c.status);
           const H = () => <><Hidden /><input type="hidden" name="campaignId" value={c.id} /></>;
           return (
@@ -120,8 +122,14 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
               {s.cost_usd !== undefined && <p className="tnum mt-2 text-xs text-ink-3">AI credit used for this draft: about ${s.cost_usd.toFixed(2)}</p>}
               {ins && <p className="tnum mt-2 text-sm">Spent {inr(ins.spend)} · reach {ins.reach.toLocaleString("en-IN")} · clicks {ins.clicks} · results {ins.results}{ins.cpr ? ` · ${inr(ins.cpr)} per result` : ""} <span className="text-ink-3">({fmtDateTime(new Date(ins.at))})</span></p>}
 
-              {NEXT[c.status] && <p className="mt-2 font-semibold">Next: {NEXT[c.status]}</p>}
-              {s.start && s.end && <p className="tnum mt-1 text-sm">{inr(s.daily_budget_inr)} a day, {day(s.start)} to {day(s.end)}{s.locations?.length ? `, around ${s.locations.join(", ")}` : ""}, ages {s.age_min} to {s.age_max}.</p>}
+              {fix.length > 0 && (
+                <div className="mt-2 rounded bg-amber-wash p-3 text-sm text-amber-deep">
+                  <p className="font-semibold">Fix this before the client is asked to approve. Meta would refuse it.</p>
+                  <ul className="mt-1 list-disc pl-5">{fix.map((x) => <li key={x}>{x}</li>)}</ul>
+                </div>
+              )}
+              {NEXT[c.status] && !fix.length && <p className="mt-2 font-semibold">Next: {NEXT[c.status]}</p>}
+              {s.start && s.end && <p className="tnum mt-1 text-sm">{inr(s.daily_budget_inr)} a day, {day(s.start)} to {day(s.end)}{s.locations?.length ? `, within ${s.radius_km} km of ${s.locations.join(", ")}` : ""}, ages {s.age_min} to {s.age_max}.</p>}
               {c.status !== "drafting" && (
                 <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold">Change the budget, dates or audience</summary>
                 <form action={adminSaveCampaign} className="mt-3 grid gap-2 text-sm md:grid-cols-4"><H />
@@ -130,12 +138,12 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
                   <label>Daily budget ₹<input name="daily_budget_inr" type="number" min={100} defaultValue={s.daily_budget_inr} className="field w-full py-1.5" disabled={locked} /></label>
                   <label>Start<input name="start" type="date" defaultValue={s.start} className="field w-full py-1.5" disabled={locked} /></label>
                   <label>End<input name="end" type="date" defaultValue={s.end} className="field w-full py-1.5" disabled={locked} /></label>
-                  <label className="md:col-span-2">Cities / areas (comma separated)<input name="locations" defaultValue={(s.locations || []).join(", ")} className="field w-full py-1.5" disabled={locked} /></label>
-                  <label>Radius km<input name="radius_km" type="number" defaultValue={s.radius_km} className="field w-full py-1.5" disabled={locked} /></label>
-                  <label>Age from<input name="age_min" type="number" defaultValue={s.age_min} className="field w-full py-1.5" disabled={locked} /></label>
-                  <label>Age to<input name="age_max" type="number" defaultValue={s.age_max} className="field w-full py-1.5" disabled={locked} /></label>
+                  <label className="md:col-span-2">Cities (comma separated)<input name="locations" defaultValue={(s.locations || []).join(", ")} className="field w-full py-1.5" disabled={locked} /></label>
+                  <label>Radius km ({RADIUS.min} to {RADIUS.max})<input name="radius_km" type="number" min={RADIUS.min} max={RADIUS.max} defaultValue={s.radius_km} className="field w-full py-1.5" disabled={locked} /></label>
+                  <label>Age from<input name="age_min" type="number" min={18} max={65} defaultValue={s.age_min} className="field w-full py-1.5" disabled={locked} /></label>
+                  <label>Age to<input name="age_max" type="number" min={18} max={65} defaultValue={s.age_max} className="field w-full py-1.5" disabled={locked} /></label>
                   <label>Website (traffic ads)<input name="website" defaultValue={s.website || ""} className="field w-full py-1.5" disabled={locked} /></label>
-                  {s.audience_note && <p className="text-ink-3 md:col-span-4">Audience: {s.audience_note} · Advantage+ audience on</p>}
+                  {s.audience_note && <p className="text-ink-3 md:col-span-4">Audience: {s.audience_note} · {advantageAudience(s.age_min, s.age_max) ? "Advantage+ audience on" : "Advantage+ audience off, so Meta keeps to exactly these ages"}</p>}
                   {!locked && <div className="md:col-span-4"><SubmitButton className="btn btn-ghost" pending="Saving">Save plan</SubmitButton>{s.daily_budget_inr && s.start && s.end ? <span className="tnum ml-3 text-ink-3">≈ {inr(s.daily_budget_inr * (Math.round((Date.parse(s.end) - Date.parse(s.start)) / 86400e3) + 1))} total</span> : null}</div>}
                 </form>
                 </details>
@@ -172,10 +180,10 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
 
               <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
                 {["draft", "changes_requested", "error", "approved", "in_meta", "paused"].includes(c.status) && !approved && (
-                  <form action={adminSendCampaignToClient}><H /><SubmitButton className="btn btn-primary" pending="Sending" disabled={!items.length}>Send to client for approval</SubmitButton></form>
+                  <form action={adminSendCampaignToClient}><H /><SubmitButton className="btn btn-primary" pending="Sending" disabled={!items.length || fix.length > 0}>Send to client for approval</SubmitButton></form>
                 )}
                 {!approved && !["drafting", "creating", "live"].includes(c.status) && (
-                  <form action={adminMarkClientApproved}><H /><SubmitButton className="btn btn-ghost" pending="Saving" disabled={!items.length}>Client approved (WhatsApp / phone)</SubmitButton></form>
+                  <form action={adminMarkClientApproved}><H /><SubmitButton className="btn btn-ghost" pending="Saving" disabled={!items.length || fix.length > 0}>Client approved (WhatsApp / phone)</SubmitButton></form>
                 )}
                 {(["draft", "client_review", "changes_requested", "approved", "error"].includes(c.status) || (["in_meta", "paused"].includes(c.status) && rebuild)) && (
                   <form action={adminCreateInMeta}><H /><SubmitButton className="btn btn-ghost" pending="Queued" disabled={!ready || !items.length}>{c.metaCampaignId ? "Finish creating in Meta (paused)" : "Create in Meta (paused)"}</SubmitButton></form>

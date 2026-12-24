@@ -6,7 +6,8 @@ import { requireAdmin } from "@/lib/auth";
 import { enqueue } from "@/lib/jobs";
 import { notify } from "@/lib/notify";
 import { saveFile } from "@/lib/storage";
-import { adAccountOf, setAdAccount, setAutoDrafts, startDraft, type Spec } from "@/lib/campaigns";
+import { adAccountOf, blockApproval, setAdAccount, setAutoDrafts, startDraft, type Spec } from "@/lib/campaigns";
+import { cityRadius } from "@/lib/metaLimits";
 import { adAccountUsers } from "@/lib/adAccounts";
 import { approvalValid, approvedSpec, dropStaleApproval } from "@/lib/campaignApproval";
 
@@ -71,11 +72,11 @@ export async function adminSaveCampaign(fd: FormData) {
     daily_budget_inr: Math.max(100, num("daily_budget_inr", s.daily_budget_inr || 300)),
     start: str(fd, "start") || s.start, end: str(fd, "end") || s.end,
     locations: str(fd, "locations").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 5),
-    radius_km: Math.min(80, Math.max(1, num("radius_km", s.radius_km || 15))),
+    radius_km: cityRadius(num("radius_km", s.radius_km)),
     age_min: Math.max(18, num("age_min", s.age_min || 21)), age_max: Math.min(65, num("age_max", s.age_max || 55)),
     website: str(fd, "website") || undefined,
   };
-  touch(camp.id, { name: str(fd, "name").slice(0, 80) || camp.name, spec: JSON.stringify(next) });
+  touch(camp.id, { name: str(fd, "name").slice(0, 80) || camp.name, spec: JSON.stringify(next), error: null });
   dropStaleApproval(camp.id); // a changed plan needs a new approval
   back(customerId);
 }
@@ -133,7 +134,9 @@ export async function adminSendCampaignToClient(fd: FormData) {
   await requireAdmin();
   const { customerId, camp } = own(fd);
   if (!camp || LOCKED.includes(camp.status)) return;
-  touch(camp.id, { status: "client_review" });
+  const error = await blockApproval(camp.id);
+  if (error) { touch(camp.id, { error }); return back(customerId); }
+  touch(camp.id, { status: "client_review", error: null });
   notify(customerId, { kind: "approvals_due", email: true, dedupeKey: `campaign_review:${camp.id}:${Date.now()}`, link: "/app/campaigns", cta: "Review the campaign", title: `Please approve your ad campaign: ${camp.name}`, body: "We've prepared a Meta ad campaign for you: the ads, the audience, the budget and the dates. Nothing runs or spends until you approve it." });
   back(customerId);
 }
@@ -143,7 +146,9 @@ export async function adminMarkClientApproved(fd: FormData) {
   const admin = await requireAdmin();
   const { customerId, camp } = own(fd);
   if (!camp || LOCKED.includes(camp.status)) return;
-  touch(camp.id, { spec: approvedSpec(camp, `team (${admin.email}) on the client's behalf`), status: ["in_meta", "paused"].includes(camp.status) ? camp.status : "approved" });
+  const error = await blockApproval(camp.id);
+  if (error) { touch(camp.id, { error }); return back(customerId); }
+  touch(camp.id, { error: null, spec: approvedSpec(camp, `team (${admin.email}) on the client's behalf`), status: ["in_meta", "paused"].includes(camp.status) ? camp.status : "approved" });
   back(customerId);
 }
 
