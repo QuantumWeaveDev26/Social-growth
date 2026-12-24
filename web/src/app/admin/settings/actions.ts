@@ -46,8 +46,10 @@ export async function testOpenAI(): Promise<{ ok: boolean; msg: string }> {
 export async function testMetaAds(): Promise<{ ok: boolean; msg: string }> {
   await requireAdmin();
   try {
-    const { listAdAccounts, adsReady } = await import("@/lib/metaAds");
+    const { listAdAccounts, adsReady, adsTokenCheck } = await import("@/lib/metaAds");
     if (!adsReady()) return { ok: false, msg: "No Meta ads token saved" };
+    const check = await adsTokenCheck().catch(() => null); // if Meta won't list permissions, the account list still tells
+    if (check?.missing.length) return { ok: false, msg: `This token is missing: ${check.missing.join(", ")}. It was made with ${check.madeWith}. Generate a new one with these ticked.` };
     const accs = await listAdAccounts();
     return { ok: true, msg: accs.length ? `Token works. ${accs.length} ad account${accs.length === 1 ? "" : "s"}: ${accs.slice(0, 8).map((a) => `${a.name} (${a.id})`).join(", ")}` : "Token works, but it can't see any ad accounts yet" };
   } catch (e) { return { ok: false, msg: String(e instanceof Error ? e.message : e).slice(0, 300) }; }
