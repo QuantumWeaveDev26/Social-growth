@@ -1,19 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { gatewayKeyOk } from "@/lib/trends";
-import { saveSearch, searchPlan } from "@/lib/research";
+import { saveSearch } from "@/lib/research";
+import { claimSearches, saveSearchesLeft } from "@/lib/researchRun";
 
 export const dynamic = "force-dynamic";
 
-/** For the n8n "competitor ads" workflow: this week's searches still to make, as SearchApi parameters. */
+/** For the n8n "competitor ads" workflow: the searches to make, as SearchApi parameters. ?run=<id> for a run started in the app. */
 export async function GET(req: NextRequest) {
   if (!gatewayKeyOk(req.headers.get("x-qw-key"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  return NextResponse.json(searchPlan(), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(claimSearches(req.nextUrl.searchParams.get("run")), { headers: { "Cache-Control": "no-store" } });
 }
 
-/** One search's answer: { niche, week, kind, value, response } (or error instead of response). */
+/** One search's answer: { niche, week, kind, value, response } (or error instead of response), or SearchApi's { account }. */
 export async function POST(req: NextRequest) {
   if (!gatewayKeyOk(req.headers.get("x-qw-key"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const b = await req.json().catch(() => null);
+  if (b?.account) return NextResponse.json({ ok: saveSearchesLeft(b) });
   if (!b || typeof b.niche !== "string" || typeof b.week !== "string" || typeof b.kind !== "string" || typeof b.value !== "string") {
     return NextResponse.json({ error: "niche, week, kind and value are required" }, { status: 400 });
   }

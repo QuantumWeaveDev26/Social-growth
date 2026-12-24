@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { parseKeywords, siteHost } from "@/lib/research";
+import { startCollection } from "@/lib/researchRun";
 
 const back = (id: string) => revalidatePath(`/admin/customers/${id}`);
 const nicheOf = (customerId: string) => db.select({ id: schema.customers.nicheId }).from(schema.customers).where(eq(schema.customers.id, customerId)).get()?.id || null;
@@ -41,6 +42,15 @@ export async function adminToggleCollect(fd: FormData) {
   const customerId = String(fd.get("customerId"));
   const id = nicheOf(customerId);
   if (id) db.update(schema.researchNiches).set({ collect: fd.get("on") === "1" }).where(eq(schema.researchNiches.id, id)).run();
+  back(customerId);
+}
+
+/** Runs the niche's searches that are due now, through n8n. */
+export async function adminCollectNow(fd: FormData) {
+  await requireAdmin();
+  const customerId = String(fd.get("customerId"));
+  const id = nicheOf(customerId);
+  if (id) await startCollection(id);
   back(customerId);
 }
 
