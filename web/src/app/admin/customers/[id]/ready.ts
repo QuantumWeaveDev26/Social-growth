@@ -142,6 +142,7 @@ export async function adminConnectBusinessPage(fd: FormData) {
   const existing = db.select().from(schema.metaConnections).where(eq(schema.metaConnections.customerId, customerId)).get();
   if (existing) db.update(schema.metaConnections).set(values).where(eq(schema.metaConnections.id, existing.id)).run();
   else db.insert(schema.metaConnections).values({ customerId, ...values }).run();
+  enqueue("find_ad_account", { customerId }, { customerId });
   back(customerId);
 }
 

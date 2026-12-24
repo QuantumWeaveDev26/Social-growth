@@ -37,6 +37,7 @@ async function handle(job: NonNullable<ReturnType<typeof claimNext>>) {
     else if (job.type === "campaign_create") { const { createInMeta } = await import("../src/lib/campaigns"); await createInMeta(p.campaignId, step); }
     else if (job.type === "campaign_live") { const { goLive } = await import("../src/lib/campaigns"); await goLive(p.campaignId); }
     else if (job.type === "campaign_sync") { const { syncCampaign } = await import("../src/lib/campaigns"); await syncCampaign(p.campaignId); }
+    else if (job.type === "find_ad_account") { const { autoSetAdAccount } = await import("../src/lib/adAccounts"); await autoSetAdAccount(p.customerId); }
     else if (job.type === "prepare_asset") { const { prepareAsset } = await import("../src/lib/assets"); await prepareAsset(p.assetId); }
     else if (job.type === "describe_asset") { const { describeAsset } = await import("../src/lib/assets"); await describeAsset(p.assetId); }
     else if (job.type === "ready_remake") { const { remakeReady } = await import("../src/lib/readyRemake"); await remakeReady(p.itemId, p.opts); }

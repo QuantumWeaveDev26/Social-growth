@@ -130,7 +130,7 @@ OpenAI images (`gpt-image-2.6-flare`) via the gateway. Writing via OpenAI throug
 `ads` = Meta Growth), fed into every writing step. Reels: scene images one at a time, voiceover length check.
 
 ### Meta ad campaigns (Dec 2026)
-Client page → "Meta ad campaigns": ad account ID, "Draft a campaign with AI" (reuses posts/reels or makes 4:5 Flow
+Client page → "Meta ad campaigns": ad account (found among the accounts shared with us, `src/lib/adAccounts.ts`), "Draft a campaign with AI" (reuses posts/reels or makes 4:5 Flow
 images), edit, send to client (`/app/campaigns`) or mark approved, "Create in Meta (paused)", "Go live" after approval,
 daily status/results sync. Token: Admin → Settings "Meta ads token" (system user with `ads_management`, `ads_read`,
 `pages_manage_ads`, `business_management`), falls back to `META_SYSTEM_USER_TOKEN`. An approval covers one exact

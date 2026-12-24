@@ -40,13 +40,23 @@ export function adAccountOf(customerId: string) {
   const c = db.select({ details: schema.customers.details }).from(schema.customers).where(eq(schema.customers.id, customerId)).get();
   return (JSON.parse(c?.details || "{}").ad_account_id as string | undefined) || null;
 }
-export function setAdAccount(customerId: string, adAccountId: string | null) {
+/** by "auto" = picked by the certain-match rule (adAccounts.ts), "team" = chosen or cleared by a person, which auto never overrides. */
+export function setAdAccount(customerId: string, adAccountId: string | null, by: "auto" | "team" = "team") {
   const c = db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
   if (!c) return;
   const d = JSON.parse(c.details || "{}");
+  const before = d.ad_account_id as string | undefined;
   if (adAccountId) d.ad_account_id = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId.replace(/\D/g, "")}`;
   else delete d.ad_account_id;
+  d.ad_account_by = by;
   db.update(schema.customers).set({ details: JSON.stringify(d) }).where(eq(schema.customers.id, customerId)).run();
+  if (!before || before === d.ad_account_id) return;
+  // campaigns built in the old account must be built again in the new one before they can go live
+  for (const camp of db.select().from(schema.campaigns).where(and(eq(schema.campaigns.customerId, customerId), isNotNull(schema.campaigns.metaCampaignId))).all()) {
+    const s = spec(camp);
+    delete s.meta_settings;
+    setCampaign(camp.id, { spec: JSON.stringify(s) });
+  }
 }
 
 /** Campaigns included in the client's plan per month, and how many this month has used. */

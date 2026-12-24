@@ -34,6 +34,7 @@ export async function runDaily(log: (m: string) => void = console.log) {
     ["plan_next_month", 7, planNextMonths],
     ["approvals_digest", 10, approvalsDigest],
     ["trials", 9, async () => (await import("./trial")).trialDaily()],
+    ["ad_accounts", 7, async () => (await import("./adAccounts")).autoSetAllAdAccounts()],
     ["campaigns", 8, async () => (await import("./campaigns")).syncAllCampaigns()],
   ];
   for (const [name, at, fn] of tasks) {

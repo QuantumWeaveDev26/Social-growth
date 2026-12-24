@@ -1,7 +1,7 @@
 import { and, asc, eq, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 
-export type JobType = "brand_profile" | "plan_month" | "generate_item" | "publish_due" | "send_email" | "veo_test" | "creator_study" | "creator_synthesis" | "ai_check" | "redo_image" | "ready_remake" | "trial_setup" | "find_leads" | "campaign_draft" | "campaign_create" | "campaign_live" | "campaign_sync" | "prepare_asset" | "describe_asset";
+export type JobType = "brand_profile" | "plan_month" | "generate_item" | "publish_due" | "send_email" | "veo_test" | "creator_study" | "creator_synthesis" | "ai_check" | "redo_image" | "ready_remake" | "trial_setup" | "find_leads" | "campaign_draft" | "campaign_create" | "campaign_live" | "campaign_sync" | "find_ad_account" | "prepare_asset" | "describe_asset";
 
 export function enqueue(type: JobType, payload: Record<string, unknown>, opts: { customerId?: string; runAt?: Date } = {}) {
   return db
