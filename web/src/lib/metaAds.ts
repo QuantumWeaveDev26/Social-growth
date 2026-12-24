@@ -149,6 +149,18 @@ export async function createAd(adAccountId: string, o: { name: string; adsetId: 
 
 export const setStatus = (objectId: string, status: "ACTIVE" | "PAUSED") => graph(objectId, { status }, "POST");
 
+/** Ids of every ad inside a campaign in Meta (all pages). */
+export async function campaignAdIds(campaignId: string) {
+  const ids: string[] = [];
+  let after: string | undefined;
+  do {
+    const r = await graph<{ data: Array<{ id: string }>; paging?: { next?: string; cursors?: { after?: string } } }>(`${campaignId}/ads`, { fields: "id", limit: 100, after });
+    ids.push(...r.data.map((a) => a.id));
+    after = r.paging?.next ? r.paging.cursors?.after : undefined;
+  } while (after);
+  return ids;
+}
+
 export async function objectStatus(objectId: string) {
   return graph<{ effective_status?: string; issues_info?: Array<{ error_message?: string; error_summary?: string }>; ad_review_feedback?: Record<string, unknown> }>(
     objectId, { fields: "effective_status,issues_info" });

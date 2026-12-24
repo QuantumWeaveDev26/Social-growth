@@ -6,6 +6,7 @@ import { mediaUrl } from "@/lib/storage";
 import { fmtDateTime, inr, monthLabel, currentMonth } from "@/lib/format";
 import { adsReady } from "@/lib/metaAds";
 import { adAccountOf, campaignAllowance, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
+import { approvalValid, needsBuild } from "@/lib/campaignApproval";
 import {
   adminSetAdAccount, adminDraftCampaign, adminSaveCampaign, adminSaveAd, adminAddContentAd, adminUploadAds, adminSendCampaignToClient,
   adminMarkClientApproved, adminCreateInMeta, adminGoLive, adminPauseCampaign, adminSyncCampaign, adminDeleteCampaign,
@@ -67,6 +68,8 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
           const s = JSON.parse(c.spec || "{}") as Spec;
           const items = adsBy.get(c.id) || [];
           const ins = c.insights ? JSON.parse(c.insights) as { spend: number; impressions: number; reach: number; clicks: number; results: number; cpr: number | null; at: number } : null;
+          const approved = approvalValid(c, items);
+          const rebuild = needsBuild(c, items);
           const locked = ["creating", "live"].includes(c.status);
           const H = () => <><Hidden /><input type="hidden" name="campaignId" value={c.id} /></>;
           return (
@@ -75,7 +78,7 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
                 <span className="font-semibold">{c.name} <span className="font-normal text-ink-3">· {s.objective ? OBJECTIVES[s.objective] : "…"} · {monthLabel(c.month)}</span></span>
                 <span className="flex flex-wrap gap-2 text-xs">
                   <span className="rounded-full bg-ink px-2.5 py-1 font-semibold text-white">{STATUS_LABEL[c.status] || c.status}</span>
-                  {s.client_approved_at && <span className="rounded-full bg-mint-wash px-2.5 py-1 font-semibold text-mint-deep">Client approved</span>}
+                  {approved && <span className="rounded-full bg-mint-wash px-2.5 py-1 font-semibold text-mint-deep">Client approved</span>}
                   {c.metaStatus && <span className={`rounded-full px-2.5 py-1 font-semibold ${META_CLS(c.metaStatus)}`}>Meta: {c.metaStatus}</span>}
                 </span>
               </summary>
@@ -132,24 +135,24 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
               )}
 
               <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-                {["draft", "changes_requested", "error", "approved", "in_meta"].includes(c.status) && !s.client_approved_at && (
+                {["draft", "changes_requested", "error", "approved", "in_meta", "paused"].includes(c.status) && !approved && (
                   <form action={adminSendCampaignToClient}><H /><SubmitButton className="btn btn-primary" pending="Sending" disabled={!items.length}>Send to client for approval</SubmitButton></form>
                 )}
-                {!s.client_approved_at && c.status !== "drafting" && (
+                {!approved && !["drafting", "creating", "live"].includes(c.status) && (
                   <form action={adminMarkClientApproved}><H /><SubmitButton className="btn btn-ghost" pending="Saving" disabled={!items.length}>Client approved (WhatsApp / phone)</SubmitButton></form>
                 )}
-                {["draft", "client_review", "changes_requested", "approved", "error"].includes(c.status) && (
+                {(["draft", "client_review", "changes_requested", "approved", "error"].includes(c.status) || (["in_meta", "paused"].includes(c.status) && rebuild)) && (
                   <form action={adminCreateInMeta}><H /><SubmitButton className="btn btn-ghost" pending="Queued" disabled={!ready || !items.length}>{c.metaCampaignId ? "Finish creating in Meta (paused)" : "Create in Meta (paused)"}</SubmitButton></form>
                 )}
                 {(c.status === "in_meta" || c.status === "paused") && (
-                  <form action={adminGoLive}><H /><SubmitButton className="btn btn-primary" pending="Queued" disabled={!s.client_approved_at}>{s.client_approved_at ? "Go live" : "Go live (needs client approval)"}</SubmitButton></form>
+                  <form action={adminGoLive}><H /><SubmitButton className="btn btn-primary" pending="Queued" disabled={!approved || rebuild}>{!approved ? "Go live (needs client approval)" : rebuild ? "Go live (create in Meta first)" : "Go live"}</SubmitButton></form>
                 )}
                 {c.status === "live" && <form action={adminPauseCampaign}><H /><SubmitButton className="btn btn-ghost" pending="Pausing">Pause in Meta</SubmitButton></form>}
                 {c.metaCampaignId && <form action={adminSyncCampaign}><H /><SubmitButton className="btn btn-ghost" pending="Queued">Refresh status and results</SubmitButton></form>}
                 {c.metaCampaignId && adAccount && <a className="btn btn-ghost" target="_blank" rel="noopener noreferrer" href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${adAccount.replace("act_", "")}&selected_campaign_ids=${c.metaCampaignId}`}>Open in Ads Manager</a>}
                 {!c.metaCampaignId && !["drafting", "creating"].includes(c.status) && <form action={adminDeleteCampaign}><H /><SubmitButton className="btn btn-ghost" pending="Deleting">Delete draft</SubmitButton></form>}
               </div>
-              {s.client_approved_at && <p className="mt-2 text-xs text-ink-3">Approved {fmtDateTime(new Date(s.client_approved_at))} by {s.approved_by || "the client"}</p>}
+              {approved && <p className="mt-2 text-xs text-ink-3">Approved {fmtDateTime(new Date(s.client_approved_at!))} by {s.approved_by || "the client"}</p>}
             </details>
           );
         })}
