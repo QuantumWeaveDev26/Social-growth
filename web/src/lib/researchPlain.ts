@@ -3,7 +3,7 @@ import type { HookType } from "./adHooks";
 import type { HookCard, ResearchReport } from "./research";
 
 /** How a competitor opens the ad, and what to try because of it. */
-const OPENING: Record<Exclude<HookType, "other">, { with: string; tip: string }> = {
+export const OPENING: Record<Exclude<HookType, "other">, { with: string; tip: string }> = {
   offer: { with: "a price or an offer", tip: "Put your price or offer in the first line." },
   urgency: { with: "a deadline", tip: "Give a real last date or a limited number in the first line." },
   before_after: { with: "a before and after", tip: "Show one real before and after." },
@@ -14,7 +14,7 @@ const OPENING: Record<Exclude<HookType, "other">, { with: string; tip: string }>
   new: { with: "something new", tip: "Lead with what is new." },
   local: { with: "the area they serve", tip: "Name your city or area in the first line." },
   occasion: { with: "a festival or occasion", tip: "Tie the ad to the next festival or occasion." },
-  audience: { with: "who it is for", tip: "Say who it is for in the first line, such as teams, offices or events." },
+  audience: { with: "the kind of buyer it is for", tip: "Say who it is for in the first line, such as teams, offices or events." },
   range: { with: "their product range", tip: "Show your range in one ad." },
 };
 const FORMAT: Record<string, { is: string; tip: string }> = {

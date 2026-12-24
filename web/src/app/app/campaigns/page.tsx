@@ -59,6 +59,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                     <p className="mt-2 whitespace-pre-wrap text-sm">{a.primaryText}</p>
                     <p className="mt-1 text-sm font-semibold">{a.headline}</p>
                     {a.description && <p className="text-xs text-ink-3">{a.description}</p>}
+                    {a.why && <p className="mt-2 border-t border-line pt-2 text-sm text-ink-2"><b>Why this ad:</b> {a.why}</p>}
                   </div>
                 ))}
               </div>

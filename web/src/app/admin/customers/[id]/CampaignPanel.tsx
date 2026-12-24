@@ -6,11 +6,12 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { mediaUrl } from "@/lib/storage";
 import { fmtDateTime, inr, monthLabel, currentMonth } from "@/lib/format";
 import { adsReady } from "@/lib/metaAds";
-import { adAccountOf, campaignAllowance, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
+import { adAccountOf, autoDraftsOn, campaignAllowance, ideasFor, OBJECTIVES, STATUS_LABEL, type Spec } from "@/lib/campaigns";
 import { approvalValid, needsBuild } from "@/lib/campaignApproval";
+import { generationHeldFor } from "@/lib/jobs";
 import { AdAccountBox } from "./AdAccountBox";
 import {
-  adminDraftCampaign, adminSaveCampaign, adminSaveAd, adminAddContentAd, adminUploadAds, adminSendCampaignToClient,
+  adminDraftCampaign, adminSetAutoDrafts, adminSaveCampaign, adminSaveAd, adminAddContentAd, adminUploadAds, adminSendCampaignToClient,
   adminMarkClientApproved, adminCreateInMeta, adminGoLive, adminPauseCampaign, adminSyncCampaign, adminDeleteCampaign,
   adminHoldJob, adminRunJobNow, adminCancelJob, adminHoldAllJobs,
 } from "./campaigns";
@@ -21,6 +22,15 @@ const META_CLS = (s?: string | null) =>
   : /DISAPPROVED|WITH_ISSUES|ERROR/.test(s) ? "bg-red-50 text-red-700"
   : /PENDING|IN_REVIEW|PROCESS/.test(s) ? "bg-amber-wash text-amber-deep"
   : "bg-paper text-ink-2 ring-1 ring-line";
+
+const day = (d: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(d));
+
+/** What to do now, in one line per state. */
+const NEXT: Record<string, string> = {
+  draft: "check the ads below, then send them to the client.",
+  client_review: "wait for the client to approve. They see it on their Ad campaigns page.",
+  changes_requested: "make the client’s changes, then send it again.",
+};
 
 /** Meta ad campaigns for this client: draft → client approval → created paused in Meta → live, with status and results. */
 export function CampaignPanel({ customerId }: { customerId: string }) {
@@ -35,6 +45,9 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
     .where(and(eq(schema.contentItems.customerId, customerId), isNotNull(schema.contentItems.mediaPath), inArray(schema.contentItems.status, ["approved", "scheduled", "published", "awaiting_approval", "ready_draft"])))
     .orderBy(desc(schema.contentItems.updatedAt)).limit(40).all();
   const busy = camps.some((c) => ["drafting", "creating"].includes(c.status) || c.step);
+  const customer = db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
+  const ideas = customer ? ideasFor(customer) : [];
+  const auto = autoDraftsOn(), held = generationHeldFor(customerId);
   const ready = adsReady() && !!adAccount && !!conn?.pageId;
 
   return (
@@ -44,13 +57,28 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
         <div>
           <h2 className="font-bold">Meta ad campaigns</h2>
           <p className="tnum mt-1 text-sm text-ink-2">
-            {monthLabel(currentMonth())}: {allow.used} of {allow.included} included campaign{allow.included === 1 ? "" : "s"} used{allow.budgetInr ? ` · suggested budget ${inr(allow.budgetInr)} per campaign (paid by the client to Meta)` : ""}.
+            {allow.included ? `${monthLabel(currentMonth())}: ${allow.used} of ${allow.included} included campaign${allow.included === 1 ? "" : "s"} used` : "This client’s plan has no campaigns included"}{allow.budgetInr ? ` · suggested budget ${inr(allow.budgetInr)} per campaign (paid by the client to Meta)` : ""}.
           </p>
           <p className="mt-1 text-sm text-ink-2">Created <b>paused</b> in the client’s ad account; nothing spends until the client approves and you click <b>Go live</b>. Meta then reviews the ads.</p>
         </div>
         <form action={adminDraftCampaign} className="flex flex-wrap items-center gap-2"><Hidden />
-          <input name="note" placeholder="Optional brief, e.g. ‘Diwali corporate gifting, Bengaluru offices’" className="field w-72 py-1.5" />
+          <input name="note" placeholder="Optional brief, e.g. ‘Diwali corporate gifting, Bengaluru offices’" className="field w-72 max-w-full py-1.5" />
           <SubmitButton className="btn btn-primary" pending="Queued">Draft a campaign with AI</SubmitButton>
+        </form>
+      </div>
+
+      <div className="mt-4 rounded-[12px] bg-mint-wash p-4 text-sm">
+        {ideas.length ? (
+          <>
+            <p className="font-semibold">The next draft will use these ideas from Market research</p>
+            <ul className="mt-2 space-y-1.5">{ideas.map((x) => <li key={x.id}>{x.tip} <span className="text-ink-2">{x.why}</span></li>)}</ul>
+            <p className="mt-2 text-ink-2">Only the idea is used. The words come from this client’s own details.</p>
+          </>
+        ) : <p>There is nothing to use from Market research yet, so a draft would come only from this client’s own details. Follow the “Next” step in Market research above first.</p>}
+        {held && <p className="mt-2 font-semibold text-amber-deep">AI generation is paused. A draft you start now waits until you resume it.</p>}
+        <form action={adminSetAutoDrafts} className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3"><Hidden /><input type="hidden" name="on" value={auto ? "0" : "1"} />
+          <span className="text-ink-2">{auto ? "On for all clients: every morning, clients with a plan, market research and no campaign yet get a first draft. It uses AI credit." : "Off: a draft starts only when you click. Switch on to draft each new client’s first campaign by itself. It uses AI credit."}</span>
+          <SubmitButton className="btn btn-ghost" pending="Saving">{auto ? "Switch off automatic drafts" : "Switch on automatic drafts"}</SubmitButton>
         </form>
       </div>
 
@@ -89,9 +117,13 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
               {c.metaIssues && <p className="mt-2 whitespace-pre-wrap rounded bg-amber-wash p-2 text-sm text-amber-deep">Meta: {c.metaIssues}</p>}
               {c.clientNote && <p className="mt-2 text-sm text-ink-2"><b>Note:</b> {c.clientNote}</p>}
               {s.why && <p className="mt-2 text-sm text-ink-2"><b>Why this campaign:</b> {s.why}</p>}
+              {s.cost_usd !== undefined && <p className="tnum mt-2 text-xs text-ink-3">AI credit used for this draft: about ${s.cost_usd.toFixed(2)}</p>}
               {ins && <p className="tnum mt-2 text-sm">Spent {inr(ins.spend)} · reach {ins.reach.toLocaleString("en-IN")} · clicks {ins.clicks} · results {ins.results}{ins.cpr ? ` · ${inr(ins.cpr)} per result` : ""} <span className="text-ink-3">({fmtDateTime(new Date(ins.at))})</span></p>}
 
+              {NEXT[c.status] && <p className="mt-2 font-semibold">Next: {NEXT[c.status]}</p>}
+              {s.start && s.end && <p className="tnum mt-1 text-sm">{inr(s.daily_budget_inr)} a day, {day(s.start)} to {day(s.end)}{s.locations?.length ? `, around ${s.locations.join(", ")}` : ""}, ages {s.age_min} to {s.age_max}.</p>}
               {c.status !== "drafting" && (
+                <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold">Change the budget, dates or audience</summary>
                 <form action={adminSaveCampaign} className="mt-3 grid gap-2 text-sm md:grid-cols-4"><H />
                   <label className="md:col-span-2">Name<input name="name" defaultValue={c.name} className="field w-full py-1.5" disabled={locked} /></label>
                   <label>Objective<select name="objective" defaultValue={s.objective} className="field w-full py-1.5" disabled={locked}>{Object.entries(OBJECTIVES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -106,6 +138,7 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
                   {s.audience_note && <p className="text-ink-3 md:col-span-4">Audience: {s.audience_note} · Advantage+ audience on</p>}
                   {!locked && <div className="md:col-span-4"><SubmitButton className="btn btn-ghost" pending="Saving">Save plan</SubmitButton>{s.daily_budget_inr && s.start && s.end ? <span className="tnum ml-3 text-ink-3">≈ {inr(s.daily_budget_inr * (Math.round((Date.parse(s.end) - Date.parse(s.start)) / 86400e3) + 1))} total</span> : null}</div>}
                 </form>
+                </details>
               )}
 
               <div className="mt-4 grid gap-3 md:grid-cols-3">
@@ -113,9 +146,10 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
                   <form key={a.id} action={adminSaveAd} className="rounded-[10px] p-3 ring-1 ring-line"><H /><input type="hidden" name="adId" value={a.id} />
                     {a.kind === "video" ? <video src={mediaUrl(a.mediaPath)!} controls preload="metadata" className="aspect-[4/5] w-full rounded bg-ink object-cover" />
                       : <img src={mediaUrl(a.mediaPath)!} alt="" className="aspect-[4/5] w-full rounded object-cover" />}
-                    <p className="mt-1 text-xs text-ink-3">Ad {i + 1} · {a.source === "flow" ? "made in Google Flow" : a.source === "upload" ? "uploaded" : "from posts"}{a.metaStatus ? ` · Meta: ${a.metaStatus}` : ""}</p>
+                    <p className="mt-1 text-xs text-ink-3">Ad {i + 1} · {a.source === "flow" ? "made in Google Flow" : a.source === "ai" ? "made with AI" : a.source === "upload" ? "uploaded" : "from posts"}{a.metaStatus ? ` · Meta: ${a.metaStatus}` : ""}</p>
+                    {a.why && <p className="mt-2 text-sm text-ink-2"><b>Why this ad:</b> {a.why}</p>}
                     {a.metaIssues && <p className="mt-1 text-xs text-red-700">{a.metaIssues}</p>}
-                    <label className="mt-2 block text-xs">Primary text<textarea name="primaryText" defaultValue={a.primaryText || ""} rows={3} className="field w-full text-sm" disabled={locked} /></label>
+                    <label className="mt-2 block text-xs">Primary text<textarea name="primaryText" defaultValue={a.primaryText || ""} rows={4} className="field w-full text-sm" disabled={locked} /></label>
                     <label className="block text-xs">Headline<input name="headline" defaultValue={a.headline || ""} className="field w-full py-1 text-sm" disabled={locked} /></label>
                     <label className="block text-xs">Description<input name="description" defaultValue={a.description || ""} className="field w-full py-1 text-sm" disabled={locked} /></label>
                     {!locked && <div className="mt-2 flex gap-2"><SubmitButton className="btn btn-ghost" pending="Saving">Save</SubmitButton><SubmitButton name="remove" value="1" className="btn btn-ghost" pending="Removing">Remove</SubmitButton></div>}
@@ -125,12 +159,12 @@ export function CampaignPanel({ customerId }: { customerId: string }) {
 
               {!locked && c.status !== "drafting" && (
                 <div className="mt-3 flex flex-wrap items-end gap-3 text-sm">
-                  <form action={adminAddContentAd} className="flex items-end gap-2"><H />
-                    <label>Add from posts and reels<select name="contentItemId" className="field w-72 py-1.5">{library.map((it) => { const b = JSON.parse(it.brief || "{}"); return <option key={it.id} value={it.id}>{it.type} · {String(b.topic || b.title || b.file || it.id).slice(0, 60)}</option>; })}</select></label>
+                  <form action={adminAddContentAd} className="flex flex-wrap items-end gap-2"><H />
+                    <label>Add from posts and reels<select name="contentItemId" className="field w-72 max-w-full py-1.5">{library.map((it) => { const b = JSON.parse(it.brief || "{}"); return <option key={it.id} value={it.id}>{it.type} · {String(b.topic || b.title || b.file || it.id).slice(0, 60)}</option>; })}</select></label>
                     <SubmitButton className="btn btn-ghost" pending="Adding">Add</SubmitButton>
                   </form>
-                  <form action={adminUploadAds} className="flex items-end gap-2"><H />
-                    <label>Upload images / videos<input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" className="block text-xs" /></label>
+                  <form action={adminUploadAds} className="flex flex-wrap items-end gap-2"><H />
+                    <label>Upload images / videos<input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" className="block w-60 max-w-full text-xs" /></label>
                     <SubmitButton className="btn btn-ghost" pending="Uploading">Upload</SubmitButton>
                   </form>
                 </div>
